@@ -1,0 +1,41 @@
+import dotenv from 'dotenv';
+import path from 'path';
+import { z } from 'zod';
+
+dotenv.config();
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().default(4000),
+  ADMIN_EMAIL: z.string().email().default('admin@example.com'),
+  ADMIN_PASSWORD: z.string().min(8).default('AdminPassword123!'),
+  ADMIN_NAME: z.string().default('Administrator'),
+  JWT_SECRET: z.string().min(16).default('certmailer_jwt_secret_key_must_be_long_and_secure'),
+  ENCRYPTION_KEY: z.string().default('12345678901234567890123456789012'), // 32 bytes or 32 chars
+  DATA_DIR: z.string().default('./data'),
+  STORAGE_DIR: z.string().default('./storage'),
+  MAX_TEMPLATE_MB: z.coerce.number().default(25),
+  MAX_SPREADSHEET_MB: z.coerce.number().default(10),
+  EMAIL_CONCURRENCY: z.coerce.number().default(2),
+  DEFAULT_DAILY_QUOTA: z.coerce.number().default(450),
+  DEFAULT_FROM_NAME: z.string().default('ACSES Team'),
+  LOG_LEVEL: z.string().default('info'),
+  GOOGLE_CLIENT_ID: z.string().optional().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
+  GOOGLE_REDIRECT_URI: z.string().optional().default('http://localhost:4000/api/settings/google/callback'),
+});
+
+const parsedEnv = envSchema.safeParse(process.env);
+
+if (!parsedEnv.success) {
+  console.error('Invalid environment variables:', parsedEnv.error.format());
+  throw new Error('Environment variable validation failed');
+}
+
+export const env = parsedEnv.data;
+
+export const dataDir = path.resolve(env.DATA_DIR);
+export const storageDir = path.resolve(env.STORAGE_DIR);
+export const templatesDir = path.join(storageDir, 'templates');
+export const certificatesDir = path.join(storageDir, 'certificates');
+export const previewsDir = path.join(storageDir, 'previews');

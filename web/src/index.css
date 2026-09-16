@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+}
+
+/* Glassmorphism panel styling */
+.glass-panel {
+  @apply bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-sm rounded-xl;
+}
+
+.glass-card {
+  @apply bg-slate-100/70 hover:bg-slate-100/90 transition-all border border-slate-200/80 rounded-xl;
+}
+
+/* Font family helper classes for editor */
+.font-roboto { font-family: 'Roboto', sans-serif; }
+.font-open-sans { font-family: 'Open Sans', sans-serif; }
+.font-montserrat { font-family: 'Montserrat', sans-serif; }
+.font-playfair-display { font-family: 'Playfair Display', serif; }
+.font-great-vibes { font-family: 'Great Vibes', cursive; }
+.font-lato { font-family: 'Lato', sans-serif; }
+.font-eb-garamond { font-family: 'EB Garamond', serif; }
+.font-cinzel { font-family: 'Cinzel', serif; }
