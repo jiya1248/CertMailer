@@ -33,6 +33,8 @@ export const recipientsApi = {
   },
   commit: (batchId: string, payload: any) => apiFetch(`/api/batches/${batchId}/recipients/commit`, { method: 'POST', body: JSON.stringify(payload) }),
   list: (batchId: string) => apiFetch(`/api/batches/${batchId}/recipients`),
+  create: (batchId: string, data: { name: string; email: string; extraFields?: any }) =>
+    apiFetch(`/api/batches/${batchId}/recipients`, { method: 'POST', body: JSON.stringify(data) }),
   update: (batchId: string, rid: string, data: any) => apiFetch(`/api/batches/${batchId}/recipients/${rid}`, { method: 'PATCH', body: JSON.stringify(data) }),
   delete: (batchId: string, rid: string) => apiFetch(`/api/batches/${batchId}/recipients/${rid}`, { method: 'DELETE' }),
 };

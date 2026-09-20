@@ -53,7 +53,7 @@ export const EmailComposerStep: React.FC<EmailComposerStepProps> = ({
 
   const insertVariable = (varName: string) => {
     const varTag = `{{${varName}}}`;
-    setBodyText((prev) => prev + varTag);
+    setBodyText((prev: string) => prev + varTag);
   };
 
   const handleProceed = async () => {

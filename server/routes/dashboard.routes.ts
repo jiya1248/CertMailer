@@ -22,7 +22,6 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
     const batches = ((await db.prepare(`
       SELECT * FROM batch
       ORDER BY created_at DESC
-      LIMIT 10
     `).all()) || []) as any[];
 
     const batchesWithSummary = await Promise.all(

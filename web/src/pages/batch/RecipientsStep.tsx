@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { FileDropzone } from '../../components/FileDropzone';
 import { recipientsApi } from '../../api';
 import { SpreadsheetParsedData } from '../../../../server/services/spreadsheet.service';
-import { Users, AlertTriangle, ArrowRight, CheckCircle, RefreshCw, Trash2 } from 'lucide-react';
+import { Users, AlertTriangle, ArrowRight, CheckCircle, RefreshCw, Trash2, Plus, X } from 'lucide-react';
 
 interface RecipientsStepProps {
   batch: any;
@@ -21,6 +21,11 @@ export const RecipientsStep: React.FC<RecipientsStepProps> = ({ batch, onUpdate,
   const [committing, setCommitting] = useState(false);
   const [recipientsList, setRecipientsList] = useState<any[]>([]);
   const [loadingList, setLoadingList] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [addingRecipient, setAddingRecipient] = useState(false);
+  const [importErrors, setImportErrors] = useState<any[]>([]);
 
   const fetchRecipients = async () => {
     setLoadingList(true);
@@ -58,6 +63,7 @@ export const RecipientsStep: React.FC<RecipientsStepProps> = ({ batch, onUpdate,
   const handleCommit = async () => {
     if (!parsedData || !nameColumn || !emailColumn) return;
     setCommitting(true);
+    setImportErrors([]);
     try {
       const result = await recipientsApi.commit(batch.id, {
         uploadToken: parsedData.uploadToken,
@@ -67,14 +73,50 @@ export const RecipientsStep: React.FC<RecipientsStepProps> = ({ batch, onUpdate,
         skipInvalid,
       });
 
-      showToast('success', 'Recipients committed', `Imported ${result.committedCount} recipients successfully.`);
+      if (result.skippedCount > 0 && result.errors) {
+        setImportErrors(result.errors);
+        showToast(
+          'info',
+          'Recipients imported with skipped rows',
+          `Imported ${result.committedCount} recipients. ${result.skippedCount} rows were skipped due to invalid email or missing data.`
+        );
+      } else {
+        setImportErrors([]);
+        showToast('success', 'Recipients committed', `Imported ${result.committedCount} recipients successfully.`);
+      }
+
       setParsedData(null);
       onUpdate();
       fetchRecipients();
     } catch (err: any) {
+      if (err.data?.errors) {
+        setImportErrors(err.data.errors);
+      }
       showToast('error', 'Commit failed', err.message);
     } finally {
       setCommitting(false);
+    }
+  };
+
+  const handleAddRecipient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim() || !newEmail.trim()) return;
+    setAddingRecipient(true);
+    try {
+      await recipientsApi.create(batch.id, {
+        name: newName.trim(),
+        email: newEmail.trim(),
+      });
+      showToast('success', 'Recipient added', `Added ${newName.trim()} successfully.`);
+      setNewName('');
+      setNewEmail('');
+      setShowAddModal(false);
+      fetchRecipients();
+      onUpdate();
+    } catch (err: any) {
+      showToast('error', 'Failed to add recipient', err.message);
+    } finally {
+      setAddingRecipient(false);
     }
   };
 
@@ -109,6 +151,37 @@ export const RecipientsStep: React.FC<RecipientsStepProps> = ({ batch, onUpdate,
         )}
       </div>
 
+      {importErrors.length > 0 && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-amber-800 font-semibold text-sm">
+              <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              <span>{importErrors.length} row(s) had issues and were skipped:</span>
+            </div>
+            <button
+              onClick={() => setImportErrors([])}
+              className="text-amber-500 hover:text-amber-800 text-xs font-medium"
+            >
+              Dismiss
+            </button>
+          </div>
+          <div className="max-h-40 overflow-y-auto divide-y divide-amber-100 text-xs text-amber-900">
+            {importErrors.map((err: any, i: number) => (
+              <div key={i} className="py-1.5 flex flex-wrap items-center gap-2">
+                <span className="font-mono font-semibold bg-amber-100 px-1.5 py-0.5 rounded text-amber-800">
+                  Row {err.rowIndex}
+                </span>
+                <span className="font-medium">{err.name || '(No name)'}</span>
+                <span className="font-mono text-amber-700 bg-white/60 px-1.5 py-0.5 rounded">
+                  {err.email || '(No email)'}
+                </span>
+                <span className="text-amber-600 italic">— {err.message}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {!parsedData ? (
         <div className="space-y-6">
           <FileDropzone
@@ -133,13 +206,22 @@ export const RecipientsStep: React.FC<RecipientsStepProps> = ({ batch, onUpdate,
                     Imported Recipients ({recipientsList.length})
                   </h3>
                 </div>
-                <button
-                  onClick={fetchRecipients}
-                  className="p-1.5 text-slate-400 hover:text-slate-700 transition-colors"
-                  title="Refresh list"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setShowAddModal(true)}
+                    className="px-3 py-1.5 bg-brand-50 text-brand-700 hover:bg-brand-100 border border-brand-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Recipient</span>
+                  </button>
+                  <button
+                    onClick={fetchRecipients}
+                    className="p-1.5 text-slate-400 hover:text-slate-700 transition-colors"
+                    title="Refresh list"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="overflow-x-auto max-h-96 rounded-xl border border-slate-200">
@@ -312,6 +394,75 @@ export const RecipientsStep: React.FC<RecipientsStepProps> = ({ batch, onUpdate,
                 </>
               )}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Add Recipient Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-brand-50 flex items-center justify-center text-brand-600 font-bold">
+                  <Plus className="w-4 h-4" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900">Add Individual Recipient</h3>
+              </div>
+              <button
+                onClick={() => setShowAddModal(false)}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddRecipient} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Recipient Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. John Doe"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Email Address <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  placeholder="e.g. john@example.com"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="px-4 py-2 text-sm text-slate-600 hover:text-slate-800 font-medium transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingRecipient || !newName.trim() || !newEmail.trim()}
+                  className="px-5 py-2 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white rounded-lg text-sm font-semibold shadow-lg shadow-brand-600/20 flex items-center gap-2 transition-all"
+                >
+                  {addingRecipient ? 'Adding...' : 'Add Recipient'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -4,7 +4,7 @@
   "description": "Reusable Certificate Generator + Automated Personalized Email Sender",
   "main": "server/index.ts",
   "scripts": {
-    "dev": "tsx watch server/index.ts",
+    "dev": "tsx watch --ignore data/** --ignore storage/** server/index.ts",
     "build": "vite build --outDir dist/web && tsc -p tsconfig.server.json",
     "start": "node dist/server/index.js",
     "test": "vitest run",

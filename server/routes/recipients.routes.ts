@@ -54,6 +54,41 @@ router.post('/batches/:id/recipients/commit', async (req: AuthenticatedRequest, 
   }
 });
 
+router.post('/batches/:id/recipients', (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const { name, email, extraFields } = req.body;
+    if (!name || !email) {
+      throw new AppError('VALIDATION_FAILED', 'Name and email are required', 400);
+    }
+    const batch = db.prepare('SELECT id FROM batch WHERE id = ?').get(req.params.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(String(email).trim())) {
+      throw new AppError('VALIDATION_FAILED', 'Invalid email address format', 400);
+    }
+
+    const maxRow = db.prepare('SELECT MAX(row_index) as maxRow FROM recipient WHERE batch_id = ?').get(req.params.id) as any;
+    const nextRowIndex = (maxRow?.maxRow || 0) + 1;
+
+    const id = crypto.randomUUID();
+    const emailTrimmed = String(email).trim();
+    const emailNormalized = emailTrimmed.toLowerCase();
+
+    db.prepare(`
+      INSERT INTO recipient (id, batch_id, row_index, name, email, email_normalized, extra_fields)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, req.params.id, nextRowIndex, String(name).trim(), emailTrimmed, emailNormalized, JSON.stringify(extraFields || {}));
+
+    const created = db.prepare('SELECT * FROM recipient WHERE id = ?').get(id);
+    return res.status(201).json(created);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/batches/:id/recipients', (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const recipients = db.prepare(`

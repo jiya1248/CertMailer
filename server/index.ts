@@ -113,9 +113,32 @@ if (fs.existsSync(frontendDist)) {
 // Error Handler
 app.use(errorHandler);
 
+function startServer(port: number, maxTries = 20): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = app.listen(port);
+
+    server.on('listening', () => {
+      const address = server.address();
+      const actualPort = typeof address === 'object' && address ? address.port : port;
+      console.log(`CertMailer server running at http://localhost:${actualPort}`);
+      resolve(actualPort);
+    });
+
+    server.on('error', (err: any) => {
+      if (err.code === 'EADDRINUSE' && maxTries > 0) {
+        console.warn(`Port ${port} is in use, trying port ${port + 1}...`);
+        startServer(port + 1, maxTries - 1).then(resolve).catch(reject);
+      } else {
+        reject(err);
+      }
+    });
+  });
+}
+
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(env.PORT, () => {
-    console.log(`CertMailer server running at http://localhost:${env.PORT}`);
+  startServer(env.PORT).catch((err) => {
+    logger.error('Failed to start server:', err);
+    process.exit(1);
   });
 }
 

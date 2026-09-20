@@ -112,8 +112,29 @@ export function validateSpreadsheetRows(
 
   rows.forEach((row, idx) => {
     const rowIndex = idx + 1;
-    const rawName = row[nameColumn] !== undefined ? String(row[nameColumn]).trim() : '';
-    const rawEmail = row[emailColumn] !== undefined ? String(row[emailColumn]).trim() : '';
+    let rawName = row[nameColumn] !== undefined ? String(row[nameColumn]).trim() : '';
+    let rawEmail = row[emailColumn] !== undefined ? String(row[emailColumn]).trim() : '';
+
+    // Auto-clean common copy-paste artifacts (leading colons, spaces, quotes, brackets)
+    rawEmail = rawEmail.replace(/^[:\s"'<;]+|[:\s"'>;]+$/g, '').trim();
+
+    // Auto-fix repeated domain suffixes (e.g. user@gmail.com@gmail.com -> user@gmail.com)
+    rawEmail = rawEmail.replace(/(@[a-zA-Z0-9.-]+)\1+/gi, '$1');
+
+    // Auto-fix repeated '@' signs (e.g. user@@gmail.com -> user@gmail.com)
+    rawEmail = rawEmail.replace(/@+/g, '@');
+
+    // Auto-fix missing '@' before common email providers (e.g. useragmail.com -> user@gmail.com)
+    if (!rawEmail.includes('@') && /a(gmail\.com|yahoo\.com|outlook\.com|hotmail\.com|icloud\.com)$/i.test(rawEmail)) {
+      rawEmail = rawEmail.replace(/a(gmail\.com|yahoo\.com|outlook\.com|hotmail\.com|icloud\.com)$/i, '@$1');
+    }
+
+    // Auto-fix missing TLDs for common providers (e.g. user@gmail -> user@gmail.com)
+    if (/@[a-zA-Z0-9-]+\b$/i.test(rawEmail) && !/\.[a-zA-Z]{2,}$/.test(rawEmail)) {
+      if (/@gmail$/i.test(rawEmail) || /@yahoo$/i.test(rawEmail) || /@outlook$/i.test(rawEmail) || /@hotmail$/i.test(rawEmail)) {
+        rawEmail = rawEmail + '.com';
+      }
+    }
 
     const isEmptyRow = !rawName && !rawEmail && Object.values(row).every((v) => !v || String(v).trim() === '');
     if (isEmptyRow) {
@@ -187,7 +208,7 @@ export async function commitSpreadsheetRecipients(
     throw new AppError('VALIDATION_FAILED', `Spreadsheet has ${blockingErrors.length} validation errors. Fix errors or choose skip invalid.`, 400, { errors });
   }
 
-  await db.prepare('DELETE FROM recipient WHERE batch_id = ?').run(batchId);
+  await db.prepare("DELETE FROM recipient WHERE batch_id = ? AND email_status != 'SENT' AND cert_status != 'GENERATED'").run(batchId);
 
   const insertStmt = db.prepare(`
     INSERT OR REPLACE INTO recipient (
@@ -223,5 +244,6 @@ export async function commitSpreadsheetRecipients(
   return {
     committedCount: validRows.length,
     skippedCount: errors.length,
+    errors,
   };
 }
