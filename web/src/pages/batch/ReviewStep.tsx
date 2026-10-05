@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { recipientsApi, settingsApi } from '../../api';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { ShieldCheck, Send, AlertOctagon, Download, ExternalLink } from 'lucide-react';
+import { ShieldCheck, Send, AlertOctagon, Download, ExternalLink, CheckCircle2, FileText, Mail } from 'lucide-react';
 
 interface ReviewStepProps {
   batch: any;
@@ -33,71 +33,104 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({ batch, onNext, showToast
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div className="glass-panel p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="max-w-6xl mx-auto space-y-6 animate-fadeIn">
+      {/* Step Header */}
+      <div className="clean-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Step 8: Pre-flight Audit & Launch Review</h2>
-          <p className="text-sm text-slate-500">
-            Final review of recipient certificates and email accounts before executing the automated batch send.
+          <div className="flex items-center gap-2 mb-1">
+            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-brand-50 text-brand-700 border border-brand-200">
+              Step 8 of 10
+            </span>
+            <span className="text-xs font-semibold text-slate-400">Pre-flight Audit</span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900">Launch Review & Final Verification</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Audit generated recipient certificates and verify outbound email infrastructure before launching the automated batch send.
           </p>
         </div>
         <button
           onClick={() => setShowConfirmModal(true)}
           disabled={!canLaunch}
-          className="px-6 py-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white rounded-xl font-semibold shadow-lg shadow-brand-600/30 flex items-center gap-2 transition-all"
+          className="px-6 py-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm flex items-center justify-center gap-2 transition-all self-start md:self-auto"
         >
-          <Send className="w-5 h-5" />
-          <span>Launch Send to All ({readyToSend} Recipients)</span>
+          <Send className="w-4 h-4" />
+          <span>Launch Send to All ({readyToSend})</span>
         </button>
       </div>
 
-      {/* Pre-flight Checks Summary */}
+      {/* Pre-flight Checks Summary Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* Email Account Status */}
         <div
-          className={`glass-panel p-4 flex items-center gap-3 border ${
-            isAccountVerified ? 'border-emerald-200 bg-emerald-50/80' : 'border-rose-200 bg-rose-50/80'
+          className={`clean-card p-4 sm:p-5 flex items-center gap-3.5 border ${
+            isAccountVerified ? 'border-emerald-200/90 bg-emerald-50/40' : 'border-rose-200/90 bg-rose-50/40'
           }`}
         >
-          <ShieldCheck className={`w-6 h-6 ${isAccountVerified ? 'text-emerald-600' : 'text-rose-600'}`} />
-          <div>
-            <div className="text-xs font-semibold text-slate-500 uppercase">Email Account</div>
-            <div className="text-sm font-bold text-slate-900">
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+              isAccountVerified ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+            }`}
+          >
+            <Mail className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Email Account</div>
+            <div className="text-sm font-bold text-slate-900 truncate">
               {isAccountVerified ? emailAccount.from_email : 'Account Not Verified'}
             </div>
-          </div>
-        </div>
-
-        <div
-          className={`glass-panel p-4 flex items-center gap-3 border ${
-            isConfirmed ? 'border-emerald-200 bg-emerald-50/80' : 'border-amber-200 bg-amber-50/80'
-          }`}
-        >
-          <ShieldCheck className={`w-6 h-6 ${isConfirmed ? 'text-emerald-600' : 'text-amber-600'}`} />
-          <div>
-            <div className="text-xs font-semibold text-slate-500 uppercase">Test Checklist</div>
-            <div className="text-sm font-bold text-slate-900">
-              {isConfirmed ? 'Confirmed by Operator' : 'Pending Test Send'}
+            <div className="text-[11px] text-slate-500">
+              {isAccountVerified ? 'Verified & ready' : 'Configure in Settings'}
             </div>
           </div>
         </div>
 
-        <div className="glass-panel p-4 flex items-center gap-3 border border-slate-200">
-          <Download className="w-6 h-6 text-brand-600" />
-          <div>
-            <div className="text-xs font-semibold text-slate-500 uppercase">Generated Certificates</div>
-            <div className="text-sm font-bold text-slate-900">
+        {/* Test Checklist Status */}
+        <div
+          className={`clean-card p-4 sm:p-5 flex items-center gap-3.5 border ${
+            isConfirmed ? 'border-emerald-200/90 bg-emerald-50/40' : 'border-amber-200/90 bg-amber-50/40'
+          }`}
+        >
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+              isConfirmed ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+            }`}
+          >
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Safety Checklist</div>
+            <div className="text-sm font-bold text-slate-900 truncate">
+              {isConfirmed ? 'Confirmed by Operator' : 'Pending Test Send'}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              {isConfirmed ? 'All 5 checks passed' : 'Complete Step 7 first'}
+            </div>
+          </div>
+        </div>
+
+        {/* Certificates Status */}
+        <div className="clean-card p-4 sm:p-5 flex items-center gap-3.5 border border-slate-200">
+          <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center flex-shrink-0 border border-brand-100">
+            <Download className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">PDF Certificates</div>
+            <div className="text-sm font-bold text-slate-900 truncate">
               {totalCertsGenerated} of {recipients.length} Ready
+            </div>
+            <div className="text-[11px] text-slate-500">
+              {readyToSend} recipient(s) queued for delivery
             </div>
           </div>
         </div>
       </div>
 
       {!canLaunch && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-3 text-amber-800 text-xs">
-          <AlertOctagon className="w-5 h-5 flex-shrink-0 text-amber-600" />
+        <div className="p-4 bg-amber-50/90 border border-amber-200/90 rounded-2xl flex items-start gap-3 text-amber-800 text-xs shadow-2xs">
+          <AlertOctagon className="w-5 h-5 flex-shrink-0 text-amber-600 mt-0.5" />
           <div>
-            <strong className="font-bold">Send to All is disabled until preconditions are met:</strong>
-            <ul className="list-disc list-inside mt-1 space-y-0.5">
+            <strong className="font-bold text-amber-900">Preconditions must be fulfilled before launch:</strong>
+            <ul className="list-disc list-inside mt-1.5 space-y-0.5 text-amber-800">
               {!isAccountVerified && <li>Configure and verify your email account in Settings</li>}
               {!isConfirmed && <li>Complete Step 7 Test Send & Checklist verification</li>}
               {readyToSend === 0 && <li>Ensure recipient certificates are generated</li>}
@@ -107,11 +140,17 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({ batch, onNext, showToast
       )}
 
       {/* Recipient Audit Table */}
-      <div className="glass-panel p-6 space-y-4">
-        <h3 className="text-base font-bold text-slate-900">Pre-flight Recipient Audit</h3>
-        <div className="overflow-x-auto max-h-96 rounded-xl border border-slate-200">
-          <table className="w-full text-left text-sm text-slate-700">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase border-b border-slate-200 sticky top-0">
+      <div className="clean-card p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm sm:text-base font-bold text-slate-900">Pre-flight Recipient Audit</h3>
+            <p className="text-xs text-slate-500">Verify names and PDF attachment files for this batch</p>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto max-h-96 rounded-xl border border-slate-200/90">
+          <table className="w-full text-left text-xs sm:text-sm text-slate-700">
+            <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200 sticky top-0">
               <tr>
                 <th className="px-4 py-3">#</th>
                 <th className="px-4 py-3">Recipient</th>
@@ -123,10 +162,10 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({ batch, onNext, showToast
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
               {recipients.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
+                <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
                   <td className="px-4 py-3 font-mono text-xs text-slate-400">{r.row_index}</td>
                   <td className="px-4 py-3 font-medium text-slate-900">{r.name}</td>
-                  <td className="px-4 py-3 font-mono text-slate-600">{r.email}</td>
+                  <td className="px-4 py-3 font-mono text-slate-500 text-xs">{r.email}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={r.cert_status} />
                   </td>
@@ -139,13 +178,13 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({ batch, onNext, showToast
                         href={`/api/recipients/${r.id}/certificate`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700 font-medium"
+                        className="inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700 font-semibold"
                       >
                         <span>View PDF</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     ) : (
-                      <span className="text-xs text-slate-400">&mdash;</span>
+                      <span className="text-xs text-slate-300">&mdash;</span>
                     )}
                   </td>
                 </tr>
@@ -159,7 +198,7 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({ batch, onNext, showToast
       <ConfirmDialog
         isOpen={showConfirmModal}
         title="Confirm Launch Batch Email Send"
-        message={`Are you sure you want to launch sending personalized certificate emails to ${readyToSend} recipients?`}
+        message={`Are you ready to begin sending personalized certificate emails to all ${readyToSend} recipients in this batch?`}
         confirmText="Launch Send"
         requiredTypedText="SEND"
         onConfirm={handleLaunch}

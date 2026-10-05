@@ -119,6 +119,9 @@ export async function sendRecipientJob(batchId: string, recipientId: string, isM
   // Read recipient & batch row fresh from DB
   const recipient = (await db.prepare('SELECT * FROM recipient WHERE id = ?').get(recipientId)) as any;
   const batch = (await db.prepare('SELECT * FROM batch WHERE id = ?').get(batchId)) as any;
+  const { syncAndResetDailyQuota } = await import('./quota.service');
+  await syncAndResetDailyQuota();
+
   const emailAccount = (await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
 
   if (!emailAccount) {
@@ -271,19 +274,26 @@ export async function processBatchChunk(batchId: string, chunkSize = 25): Promis
   `).all(batchId, chunkSize)) as { id: string }[];
 
   if (recipients.length === 0) {
-    // Check if there are any SENDING or PENDING left across entire batch
-    const remaining = (await db.prepare(`
-      SELECT COUNT(*) as count FROM recipient
-      WHERE batch_id = ? AND email_status IN ('PENDING', 'SENDING') AND skipped = 0
-    `).get(batchId)) as any;
+    // Check if any stale SENDING recipients exist
+    const sendingCheck = (await db.prepare(`
+      SELECT id FROM recipient
+      WHERE batch_id = ? AND email_status = 'SENDING' AND cert_status = 'GENERATED' AND skipped = 0
+      LIMIT ?
+    `).all(batchId, chunkSize)) as { id: string }[];
 
-    const count = remaining ? Number(remaining.count || 0) : 0;
-    if (count === 0) {
-      await db.prepare('UPDATE batch SET status = "COMPLETED", updated_at = datetime("now") WHERE id = ?').run(batchId);
-      await emitBatchProgress(batchId);
-      return { done: true, processedCount: 0, status: 'COMPLETED' };
+    if (sendingCheck.length > 0) {
+      let recovered = 0;
+      for (const { id } of sendingCheck) {
+        if (isBatchPaused(batchId)) break;
+        const ok = await sendRecipientJob(batchId, id, true);
+        if (ok) recovered++;
+      }
+      return { done: false, processedCount: recovered, status: 'SENDING' };
     }
-    return { done: false, processedCount: 0, status: 'SENDING' };
+
+    await db.prepare('UPDATE batch SET status = "COMPLETED", updated_at = datetime("now") WHERE id = ?').run(batchId);
+    await emitBatchProgress(batchId);
+    return { done: true, processedCount: 0, status: 'COMPLETED' };
   }
 
   await db.prepare('UPDATE batch SET status = "SENDING", updated_at = datetime("now") WHERE id = ?').run(batchId);
@@ -298,7 +308,7 @@ export async function processBatchChunk(batchId: string, chunkSize = 25): Promis
   // Check if more pending remain
   const checkPending = (await db.prepare(`
     SELECT COUNT(*) as count FROM recipient
-    WHERE batch_id = ? AND email_status IN ('PENDING', 'FAILED') AND cert_status = 'GENERATED' AND skipped = 0
+    WHERE batch_id = ? AND email_status IN ('PENDING', 'FAILED', 'SENDING') AND cert_status = 'GENERATED' AND skipped = 0
   `).get(batchId)) as any;
 
   const pendingCount = checkPending ? Number(checkPending.count || 0) : 0;
@@ -332,6 +342,13 @@ export async function enqueueBatchSend(batchId: string) {
     throw new AppError('NOT_CONFIRMED', 'Operator test email confirmation required before sending batch', 400);
   }
 
+  // Recover any orphaned SENDING recipients back to PENDING
+  await db.prepare(`
+    UPDATE recipient
+    SET email_status = 'PENDING'
+    WHERE batch_id = ? AND email_status = 'SENDING'
+  `).run(batchId);
+
   const recipients = (await db.prepare(`
     SELECT id FROM recipient
     WHERE batch_id = ? AND email_status IN ('PENDING', 'FAILED') AND cert_status = 'GENERATED' AND skipped = 0
@@ -351,6 +368,9 @@ async function runChunkLoop(batchId: string) {
     if (isBatchPaused(batchId)) break;
     const result = await processBatchChunk(batchId, 25);
     done = result.done || result.status === 'PAUSED' || result.status === 'QUOTA_EXCEEDED';
+    if (!done) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
   }
 }
 

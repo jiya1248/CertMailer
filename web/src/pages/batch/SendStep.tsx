@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { sendApi } from '../../api';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Play, Pause, RefreshCw, ArrowRight, CheckCircle, AlertTriangle } from 'lucide-react';
+import { Play, Pause, RefreshCw, ArrowRight, CheckCircle2, AlertTriangle, Radio, Terminal } from 'lucide-react';
 
 interface SendStepProps {
   batch: any;
@@ -21,7 +21,6 @@ export const SendStep: React.FC<SendStepProps> = ({ batch, onUpdate, onNext, sho
     isPaused: false,
   });
   const [logs, setLogs] = useState<any[]>([]);
-  const [isSendingActive, setIsSendingActive] = useState(false);
 
   useEffect(() => {
     // Automatically trigger batch send on step load if not already started
@@ -79,21 +78,37 @@ export const SendStep: React.FC<SendStepProps> = ({ batch, onUpdate, onNext, sho
   const progressPercent = summary.total > 0 ? Math.round(((summary.sent + summary.failed) / summary.total) * 100) : 0;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div className="glass-panel p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="max-w-6xl mx-auto space-y-6 animate-fadeIn">
+      {/* Step Header */}
+      <div className="clean-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Step 9: Real-Time Batch Send Monitor</h2>
-          <p className="text-sm text-slate-500">
-            Live execution dashboard. Safe to close or refresh at any time—state is managed on server.
+          <div className="flex items-center gap-2 mb-1">
+            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-brand-50 text-brand-700 border border-brand-200">
+              Step 9 of 10
+            </span>
+            <span className="text-xs font-semibold text-slate-400">Live Delivery Engine</span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
+            <span>Real-Time Batch Send Monitor</span>
+            {!isFinished && !summary.isPaused && (
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+              </span>
+            )}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Live execution dashboard. Safe to close or refresh at any time—state is managed autonomously on the server.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={handlePauseToggle}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all shadow-xs ${
               summary.isPaused
-                ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md'
-                : 'bg-amber-600 hover:bg-amber-500 text-white shadow-md'
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                : 'bg-amber-600 hover:bg-amber-500 text-white'
             }`}
           >
             {summary.isPaused ? (
@@ -111,7 +126,7 @@ export const SendStep: React.FC<SendStepProps> = ({ batch, onUpdate, onNext, sho
 
           <button
             onClick={onNext}
-            className="px-5 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-sm font-semibold shadow-lg shadow-brand-600/20 flex items-center gap-2 transition-all"
+            className="px-5 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm flex items-center gap-2 transition-all"
           >
             <span>View Final Report</span>
             <ArrowRight className="w-4 h-4" />
@@ -120,30 +135,37 @@ export const SendStep: React.FC<SendStepProps> = ({ batch, onUpdate, onNext, sho
       </div>
 
       {/* Progress Cards Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="glass-panel p-4 text-center border-l-4 border-l-emerald-500">
-          <div className="text-xs font-semibold text-slate-500 uppercase">Sent</div>
-          <div className="text-2xl font-black text-emerald-600 mt-1">{summary.sent}</div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-4">
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Sent</span>
+          <div className="mt-2 text-2xl sm:text-3xl font-extrabold text-emerald-600 tracking-tight">{summary.sent}</div>
+          <span className="text-[11px] text-slate-400 mt-0.5">Delivered to recipient</span>
         </div>
-        <div className="glass-panel p-4 text-center border-l-4 border-l-sky-500">
-          <div className="text-xs font-semibold text-slate-500 uppercase">In Flight</div>
-          <div className="text-2xl font-black text-sky-600 mt-1">{summary.sending}</div>
+
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">In Flight</span>
+          <div className="mt-2 text-2xl sm:text-3xl font-extrabold text-sky-600 tracking-tight">{summary.sending}</div>
+          <span className="text-[11px] text-slate-400 mt-0.5">Currently dispatching</span>
         </div>
-        <div className="glass-panel p-4 text-center border-l-4 border-l-slate-400">
-          <div className="text-xs font-semibold text-slate-500 uppercase">Pending</div>
-          <div className="text-2xl font-black text-slate-800 mt-1">{summary.pending}</div>
+
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Pending</span>
+          <div className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-800 tracking-tight">{summary.pending}</div>
+          <span className="text-[11px] text-slate-400 mt-0.5">Waiting in queue</span>
         </div>
-        <div className="glass-panel p-4 text-center border-l-4 border-l-rose-500">
-          <div className="text-xs font-semibold text-slate-500 uppercase">Failed</div>
-          <div className="text-2xl font-black text-rose-600 mt-1">{summary.failed}</div>
+
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Failed</span>
+          <div className="mt-2 text-2xl sm:text-3xl font-extrabold text-rose-600 tracking-tight">{summary.failed}</div>
+          <span className="text-[11px] text-slate-400 mt-0.5">Errors encountered</span>
         </div>
       </div>
 
       {/* Progress Bar & Actions */}
-      <div className="glass-panel p-6 space-y-4">
+      <div className="clean-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <RefreshCw className={`w-5 h-5 text-brand-600 ${!isFinished && !summary.isPaused ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 text-brand-600 ${!isFinished && !summary.isPaused ? 'animate-spin' : ''}`} />
             <span className="text-sm font-bold text-slate-900">
               {isFinished ? 'Batch Send Completed' : summary.isPaused ? 'Batch Queue Paused' : 'Sending in Progress...'}
             </span>
@@ -151,44 +173,50 @@ export const SendStep: React.FC<SendStepProps> = ({ batch, onUpdate, onNext, sho
           <span className="text-xs font-mono font-bold text-brand-600">{progressPercent}%</span>
         </div>
 
-        <div className="w-full bg-slate-100 h-3.5 rounded-full overflow-hidden border border-slate-200">
+        <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden border border-slate-200/60">
           <div
-            className="bg-gradient-to-r from-brand-600 to-emerald-500 h-full transition-all duration-300"
+            className="bg-brand-600 h-full transition-all duration-300 rounded-full"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
 
         {summary.failed > 0 && (
-          <div className="flex justify-end">
+          <div className="flex justify-end pt-1">
             <button
               onClick={handleRetryFailed}
-              className="px-3.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-1.5 bg-amber-50 hover:bg-amber-100/80 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
               <AlertTriangle className="w-3.5 h-3.5" />
-              Retry {summary.failed} Failed Emails
+              <span>Retry {summary.failed} Failed Emails</span>
             </button>
           </div>
         )}
       </div>
 
       {/* Live Activity Log Stream */}
-      <div className="glass-panel p-6 space-y-3">
-        <h3 className="text-base font-bold text-slate-900">Live Execution Log Stream</h3>
-        <div className="bg-slate-900 rounded-xl border border-slate-800 p-4 max-h-80 overflow-y-auto font-mono text-xs space-y-1.5 text-slate-200 shadow-inner">
+      <div className="clean-card p-5 sm:p-6 space-y-3">
+        <div className="flex items-center gap-2">
+          <Terminal className="w-4 h-4 text-slate-700" />
+          <h3 className="text-sm sm:text-base font-bold text-slate-900">Live Execution Log Stream</h3>
+        </div>
+
+        <div className="bg-slate-900 rounded-2xl border border-slate-800 p-4 max-h-80 overflow-y-auto font-mono text-xs space-y-2 text-slate-200 shadow-inner">
           {logs.length === 0 ? (
             <div className="text-slate-500 italic">Waiting for send logs...</div>
           ) : (
             logs.map((log) => (
-              <div key={log.id} className="flex items-start gap-2">
-                <span className="text-slate-500">{new Date(log.created_at).toLocaleTimeString()}</span>
+              <div key={log.id} className="flex items-start gap-2 leading-relaxed">
+                <span className="text-slate-500 flex-shrink-0">
+                  {new Date(log.created_at).toLocaleTimeString()}
+                </span>
                 <span
-                  className={`font-semibold ${
+                  className={`font-semibold flex-shrink-0 ${
                     log.level === 'ERROR' ? 'text-rose-400' : log.level === 'WARN' ? 'text-amber-400' : 'text-emerald-400'
                   }`}
                 >
                   [{log.action}]
                 </span>
-                <span className="text-slate-300">{log.message}</span>
+                <span className="text-slate-300 break-all">{log.message}</span>
               </div>
             ))
           )}

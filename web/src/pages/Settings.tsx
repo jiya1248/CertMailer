@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { settingsApi } from '../api';
-import { Mail, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Send, LogOut, Key, Globe } from 'lucide-react';
+import { Mail, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Send, LogOut, Key, Globe, X } from 'lucide-react';
 
 interface SettingsProps {
   showToast: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
@@ -142,73 +142,80 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-slate-500">Loading email settings...</div>;
+    return (
+      <div className="py-24 text-center text-slate-500 space-y-3">
+        <div className="w-8 h-8 border-2 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto" />
+        <span className="text-xs font-medium text-slate-400">Loading email settings...</span>
+      </div>
+    );
   }
 
   const isConnected = Boolean(account?.is_verified);
   const isGmailOAuth = account?.provider === 'gmail_oauth';
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
+    <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8 animate-fadeIn">
       {/* Header Panel */}
-      <div className="glass-panel p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="clean-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Mail className="w-6 h-6 text-brand-600" />
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center border border-brand-100">
+              <Mail className="w-4 h-4" />
+            </div>
             <span>Official Email Dispatch Settings</span>
           </h2>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-xl">
             Authenticate the official ACSES email account to dispatch personalized certificates directly to recipient inboxes.
           </p>
         </div>
 
         {isConnected ? (
-          <div className="px-3.5 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold flex items-center gap-2 shrink-0">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          <div className="px-3.5 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200/90 rounded-xl text-xs font-bold flex items-center gap-2 shrink-0 self-start md:self-auto shadow-2xs">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span>Connected & Verified</span>
           </div>
         ) : (
-          <div className="px-3.5 py-2 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold flex items-center gap-2 shrink-0">
-            <AlertTriangle className="w-4 h-4 text-rose-600" />
-            <span>ACSES Account Not Connected</span>
+          <div className="px-3.5 py-1.5 bg-rose-50 text-rose-700 border border-rose-200/90 rounded-xl text-xs font-bold flex items-center gap-2 shrink-0 self-start md:self-auto shadow-2xs">
+            <span className="w-2 h-2 rounded-full bg-rose-500" />
+            <span>Account Not Connected</span>
           </div>
         )}
       </div>
 
-      {/* Provider Selection Tabs */}
-      <div className="flex border-b border-slate-200">
+      {/* Provider Selection Segmented Control */}
+      <div className="flex bg-slate-200/70 p-1 rounded-2xl w-full sm:w-auto">
         <button
           onClick={() => setActiveTab('gmail')}
-          className={`px-5 py-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
+          className={`flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 rounded-xl transition-all ${
             activeTab === 'gmail'
-              ? 'border-brand-600 text-brand-600 bg-brand-50/50'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'bg-white text-brand-700 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Globe className="w-4 h-4" />
-          <span>Google Gmail API (OAuth 2.0)</span>
-          <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-brand-50 text-brand-700 border border-brand-200">
-            Recommended
+          <span>Google Gmail API</span>
+          <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-brand-50 text-brand-700 border border-brand-200">
+            OAuth 2.0
           </span>
         </button>
         <button
           onClick={() => setActiveTab('smtp')}
-          className={`px-5 py-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
+          className={`flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 rounded-xl transition-all ${
             activeTab === 'smtp'
-              ? 'border-brand-600 text-brand-600 bg-brand-50/50'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'bg-white text-brand-700 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Key className="w-4 h-4" />
-          <span>Custom SMTP App Password</span>
+          <span>Custom SMTP Password</span>
         </button>
       </div>
 
       {/* TAB 1: Google Gmail API (OAuth 2.0) */}
       {activeTab === 'gmail' && (
         <div className="space-y-6">
-          <div className="glass-panel p-6 space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+          <div className="clean-card p-5 sm:p-6 space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Google Gmail API Integration</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -220,14 +227,14 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setShowTestModal(true)}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-emerald-600/20 flex items-center gap-1.5 transition-all"
+                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow-sm flex items-center gap-1.5 transition-all"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Send Test Email</span>
                   </button>
                   <button
                     onClick={handleDisconnectGoogle}
-                    className="px-3 py-2 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 rounded-xl text-xs font-semibold border border-slate-200 hover:border-rose-300 transition-all flex items-center gap-1.5"
+                    className="px-3 py-2 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 rounded-xl text-xs font-semibold border border-slate-200 hover:border-rose-200 transition-all flex items-center gap-1.5"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Disconnect</span>
@@ -237,7 +244,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
             </div>
 
             {/* Account Status Card */}
-            <div className="bg-slate-50/80 rounded-2xl p-6 border border-slate-200 space-y-4">
+            <div className="bg-slate-50/70 rounded-2xl p-5 border border-slate-200/80 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Email Provider</div>
@@ -268,21 +275,19 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
               {/* Action Buttons */}
               <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center gap-3">
                 {isConnected && isGmailOAuth ? (
-                  <>
-                    <button
-                      onClick={handleConnectGoogle}
-                      disabled={connectingGoogle}
-                      className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-semibold border border-slate-300 transition-all flex items-center gap-2"
-                    >
-                      {connectingGoogle ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4 text-brand-600" />}
-                      <span>Reconnect ACSES Gmail</span>
-                    </button>
-                  </>
+                  <button
+                    onClick={handleConnectGoogle}
+                    disabled={connectingGoogle}
+                    className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-800 rounded-xl text-xs font-semibold border border-slate-200 transition-all flex items-center gap-2 shadow-xs"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 text-brand-600 ${connectingGoogle ? 'animate-spin' : ''}`} />
+                    <span>Reconnect ACSES Gmail</span>
+                  </button>
                 ) : (
                   <button
                     onClick={handleConnectGoogle}
                     disabled={connectingGoogle}
-                    className="px-6 py-3 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white font-bold rounded-xl shadow-lg shadow-brand-600/25 flex items-center gap-2 transition-all text-sm"
+                    className="px-5 py-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white font-semibold rounded-xl shadow-xs hover:shadow-sm flex items-center gap-2 transition-all text-xs sm:text-sm"
                   >
                     {connectingGoogle ? (
                       <RefreshCw className="w-4 h-4 animate-spin" />
@@ -296,14 +301,14 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
             </div>
 
             {/* Information Notice */}
-            <div className="text-xs text-slate-600 space-y-3 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-200">
-              <div className="font-semibold text-slate-800">Why Google OAuth Needs Environment Setup:</div>
+            <div className="text-xs text-slate-600 space-y-2.5 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div className="font-semibold text-slate-800">OAuth Setup Guide:</div>
               <p className="text-slate-600">
-                To connect via Google&apos;s official OAuth screen, Google requires a <code className="text-brand-600 font-mono">GOOGLE_CLIENT_ID</code> and <code className="text-brand-600 font-mono">GOOGLE_CLIENT_SECRET</code> from Google Cloud Console in your <code className="text-slate-800 font-mono">.env</code> file.
+                To connect via Google&apos;s OAuth consent screen, configure <code className="text-brand-600 font-mono px-1 py-0.5 bg-white border border-slate-200 rounded">GOOGLE_CLIENT_ID</code> and <code className="text-brand-600 font-mono px-1 py-0.5 bg-white border border-slate-200 rounded">GOOGLE_CLIENT_SECRET</code> in your environment.
               </p>
-              <div className="p-3 bg-brand-50/80 border border-brand-200 rounded-lg text-slate-700">
-                <strong className="text-brand-700 block mb-1">Already using Gmail SMTP?</strong>
-                If you use a Gmail App Password, click the <strong>&quot;Custom SMTP App Password&quot;</strong> tab above — your <code className="text-emerald-600 font-mono">acses25@gmail.com</code> SMTP account is already verified and sending real emails!
+              <div className="p-3 bg-brand-50/70 border border-brand-200/80 rounded-xl text-slate-700">
+                <strong className="text-brand-700 block mb-1">Using Gmail App Password?</strong>
+                Click the <strong>&quot;Custom SMTP Password&quot;</strong> tab above to configure your verified 16-character App Password directly.
               </div>
             </div>
           </div>
@@ -312,8 +317,8 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
 
       {/* TAB 2: Custom SMTP */}
       {activeTab === 'smtp' && (
-        <form onSubmit={handleSaveSmtp} className="glass-panel p-6 space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+        <form onSubmit={handleSaveSmtp} className="clean-card p-5 sm:p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
             <div>
               <h3 className="text-base font-bold text-slate-900">Custom SMTP Configuration</h3>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -325,7 +330,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
               <button
                 type="button"
                 onClick={() => setShowTestModal(true)}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-emerald-600/20 flex items-center gap-1.5 transition-all"
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow-sm flex items-center gap-1.5 transition-all self-start sm:self-auto"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Send Test Email</span>
@@ -335,54 +340,54 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">From Sender Email</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">From Sender Email</label>
               <input
                 type="email"
                 required
                 value={fromEmail}
                 onChange={(e) => setFromEmail(e.target.value)}
                 placeholder="e.g. acses.team@gmail.com"
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">From Display Name</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">From Display Name</label>
               <input
                 type="text"
                 required
                 value={fromName}
                 onChange={(e) => setFromName(e.target.value)}
                 placeholder="e.g. ACSES Team"
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Reply-To Email (Optional)</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Reply-To Email (Optional)</label>
               <input
                 type="email"
                 value={replyTo}
                 onChange={(e) => setReplyTo(e.target.value)}
                 placeholder="e.g. support@example.com"
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">SMTP Username</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">SMTP Username</label>
               <input
                 type="email"
                 required
                 value={smtpUser}
                 onChange={(e) => setSmtpUser(e.target.value)}
                 placeholder="e.g. acses.team@gmail.com"
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Gmail 16-Character App Password
               </label>
               <input
@@ -395,16 +400,16 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
                     ? '•••••••••••••••• (Encrypted at rest - enter new password to update)'
                     : 'Enter 16-character app password'
                 }
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
               />
             </div>
           </div>
 
-          <div className="flex justify-end pt-4 border-t border-slate-200">
+          <div className="flex justify-end pt-4 border-t border-slate-100">
             <button
               type="submit"
               disabled={verifyingSmtp}
-              className="px-6 py-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white font-semibold rounded-xl shadow-lg shadow-brand-600/20 flex items-center gap-2 transition-all"
+              className="px-6 py-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white font-semibold rounded-xl shadow-xs hover:shadow-sm flex items-center gap-2 transition-all text-xs sm:text-sm"
             >
               {verifyingSmtp ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
               <span>{verifyingSmtp ? 'Verifying SMTP Account...' : 'Save & Verify Account'}</span>
@@ -415,51 +420,59 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
 
       {/* Test Email Modal */}
       {showTestModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Send className="w-5 h-5 text-brand-600" />
-                <span>Send Real Test Email</span>
-              </h3>
-              <button
-                onClick={() => setShowTestModal(false)}
-                className="text-slate-400 hover:text-slate-700 text-sm font-bold"
-              >
-                ✕
-              </button>
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl animate-slideUp relative">
+            <button
+              onClick={() => setShowTestModal(false)}
+              className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center border border-brand-100">
+                <Send className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Send Real Test Email</h3>
+                <p className="text-xs text-slate-500">Dispatch a probe certificate email</p>
+              </div>
             </div>
 
             <form onSubmit={handleSendTestEmail} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Test Recipient Email Address</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Test Recipient Email Address
+                </label>
                 <input
                   type="email"
                   required
                   value={testEmail}
                   onChange={(e) => setTestEmail(e.target.value)}
                   placeholder="e.g. example@gmail.com"
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Test Participant Name</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Test Participant Name
+                </label>
                 <input
                   type="text"
                   required
                   value={testName}
                   onChange={(e) => setTestName(e.target.value)}
                   placeholder="e.g. Jiya Nahar"
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
                 />
               </div>
 
-              <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200 leading-relaxed">
+              <div className="text-xs text-slate-600 bg-slate-50 p-3.5 rounded-xl border border-slate-200 leading-relaxed">
                 The backend will generate a test certificate for <strong className="text-slate-900">{testName || 'Participant'}</strong>, attach the PDF, and dispatch it via your connected account (<strong className="text-slate-900">{account?.from_email}</strong>).
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
+              <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setShowTestModal(false)}
@@ -470,10 +483,10 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
                 <button
                   type="submit"
                   disabled={sendingTest}
-                  className="px-5 py-2 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-lg shadow-brand-600/20 flex items-center gap-1.5 transition-all"
+                  className="px-5 py-2 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs hover:shadow-sm flex items-center gap-1.5 transition-all"
                 >
-                  {sendingTest ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                  <span>{sendingTest ? 'Sending Email...' : 'SEND TEST EMAIL'}</span>
+                  {sendingTest ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                  <span>{sendingTest ? 'Sending...' : 'Send Test Email'}</span>
                 </button>
               </div>
             </form>

@@ -12,6 +12,11 @@ import {
   ArrowRight,
   Maximize2,
   Check,
+  Type,
+  Palette,
+  Sliders,
+  X,
+  RefreshCw,
 } from 'lucide-react';
 
 interface NamePositionEditorProps {
@@ -256,30 +261,43 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      <div className="glass-panel p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="max-w-7xl mx-auto space-y-6 animate-fadeIn">
+      {/* Step Header */}
+      <div className="clean-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Step 2: Position Recipient Name</h2>
-          <p className="text-sm text-slate-500">
-            Click & drag to mark where the recipient name appears. Use arrow keys to nudge.
+          <div className="flex items-center gap-2 mb-1">
+            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-brand-50 text-brand-700 border border-brand-200">
+              Step 2 of 10
+            </span>
+            <span className="text-xs font-semibold text-slate-400">Positioning & Typography</span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900">Position Recipient Name</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Click & drag to mark where recipient names appear. Use arrow keys to nudge.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          {isSaving && <span className="text-xs text-brand-600 animate-pulse font-medium">Saving box...</span>}
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isSaving && (
+            <span className="text-xs text-brand-600 animate-pulse font-medium flex items-center gap-1">
+              <RefreshCw className="w-3 h-3 animate-spin" />
+              <span>Saving...</span>
+            </span>
+          )}
           <button
             onClick={handleServerPreview}
             disabled={!box || loadingServerPreview}
-            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 rounded-lg text-sm font-medium border border-slate-200 flex items-center gap-2 transition-colors"
+            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200/80 disabled:opacity-50 text-slate-700 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 flex items-center gap-1.5 transition-colors"
           >
-            <Eye className="w-4 h-4" />
-            <span>Server Preview Check</span>
+            {loadingServerPreview ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+            <span>Preview Render</span>
           </button>
           <button
             onClick={onNext}
             disabled={!box}
-            className="px-5 py-2 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white rounded-lg text-sm font-semibold shadow-lg shadow-brand-600/20 flex items-center gap-2 transition-all"
+            className="px-5 py-2 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm flex items-center gap-2 transition-all"
           >
-            <span>Next: Upload Recipients</span>
+            <span>Upload Recipients</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -287,16 +305,22 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Editor Canvas Area */}
-        <div className="lg:col-span-2 glass-panel p-4 flex flex-col items-center">
-          <div className="w-full flex items-center justify-between mb-3 px-2 text-xs text-slate-500">
-            <span>Editor Canvas</span>
+        <div className="lg:col-span-2 clean-card p-4 sm:p-5 flex flex-col items-center">
+          <div className="w-full flex items-center justify-between mb-3 px-1 text-xs text-slate-500">
+            <span className="font-semibold text-slate-700">Interactive Template Canvas</span>
             {box && (
-              <div className="flex items-center gap-2">
-                <button onClick={centerHorizontally} className="hover:text-brand-600 transition-colors font-medium">
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={centerHorizontally}
+                  className="hover:text-brand-600 transition-colors font-medium hover:underline"
+                >
                   Center Horizontally
                 </button>
-                &bull;
-                <button onClick={centerVertically} className="hover:text-brand-600 transition-colors font-medium">
+                <span className="text-slate-300">&bull;</span>
+                <button
+                  onClick={centerVertically}
+                  className="hover:text-brand-600 transition-colors font-medium hover:underline"
+                >
                   Center Vertically
                 </button>
               </div>
@@ -306,7 +330,7 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
           <div
             ref={canvasRef}
             onMouseDown={handleMouseDownCanvas}
-            className="relative w-full max-w-2xl bg-slate-100 border border-slate-300 rounded-lg overflow-hidden shadow-xl select-none cursor-crosshair"
+            className="relative w-full max-w-2xl bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-md select-none cursor-crosshair"
             style={{ aspectRatio: `${batch.template?.page_width_pt || 4} / ${batch.template?.page_height_pt || 3}` }}
           >
             {/* Background Template Rasterized PNG */}
@@ -317,18 +341,20 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
             />
 
             {!box && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/60 backdrop-blur-xs p-6 text-center pointer-events-none">
-                <Maximize2 className="w-10 h-10 text-brand-400 mb-2 animate-bounce" />
-                <h4 className="text-base font-bold text-white">Click and drag to mark name position</h4>
-                <p className="text-xs text-slate-200 mt-1 max-w-sm">
-                  Draw a box over the certificate template where recipient names will be printed.
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/40 backdrop-blur-2xs p-6 text-center pointer-events-none">
+                <div className="w-12 h-12 rounded-2xl bg-white/90 text-brand-600 flex items-center justify-center shadow-lg mb-3">
+                  <Maximize2 className="w-6 h-6 animate-pulse" />
+                </div>
+                <h4 className="text-base font-bold text-white drop-shadow-sm">Click and drag to draw name box</h4>
+                <p className="text-xs text-slate-100 mt-1 max-w-sm drop-shadow-xs">
+                  Mark the rectangle on the certificate where participant names will be rendered.
                 </p>
               </div>
             )}
 
             {box && (
               <div
-                className="name-box-element absolute border-2 border-dashed border-brand-500 bg-brand-500/15 shadow-lg group cursor-move flex items-center"
+                className="name-box-element absolute border-2 border-dashed border-brand-500 bg-brand-500/15 shadow-sm group cursor-move flex items-center"
                 style={{
                   left: `${box.x * 100}%`,
                   top: `${box.y * 100}%`,
@@ -352,56 +378,63 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
                   {box.uppercase ? sampleName.toUpperCase() : sampleName}
                 </div>
 
-                {/* 8 Resize Handles */}
+                {/* 8 Clean White Resize Handles */}
                 {['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => {
                   let posClass = '';
                   if (h === 'nw') posClass = '-top-1.5 -left-1.5 cursor-nwse-resize';
                   if (h === 'n') posClass = '-top-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize';
                   if (h === 'ne') posClass = '-top-1.5 -right-1.5 cursor-nesw-resize';
-                  if (h === 'e') posClass = 'top-1/2 -translate-y-1/2 -right-1.5 cursor-ew-resize';
+                  if (h === 'e') posClass = 'top-1/2 -right-1.5 -translate-y-1/2 cursor-ew-resize';
                   if (h === 'se') posClass = '-bottom-1.5 -right-1.5 cursor-nwse-resize';
                   if (h === 's') posClass = '-bottom-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize';
                   if (h === 'sw') posClass = '-bottom-1.5 -left-1.5 cursor-nesw-resize';
-                  if (h === 'w') posClass = 'top-1/2 -translate-y-1/2 -left-1.5 cursor-ew-resize';
+                  if (h === 'w') posClass = 'top-1/2 -left-1.5 -translate-y-1/2 cursor-ew-resize';
 
                   return (
                     <div
                       key={h}
                       data-handle={h}
-                      className={`absolute w-3 h-3 bg-brand-600 border border-white rounded-full shadow ${posClass}`}
+                      className={`absolute w-3 h-3 bg-white border-2 border-brand-600 rounded-xs shadow-xs ${posClass}`}
                     />
                   );
                 })}
               </div>
             )}
           </div>
+          <p className="text-[11px] text-slate-400 mt-3 font-medium text-center">
+            Tip: Select the box and use Arrow keys to nudge (hold Shift for larger steps).
+          </p>
         </div>
 
         {/* Style Sidebar & Controls */}
-        <div className="glass-panel p-6 space-y-5">
-          <h3 className="text-base font-bold text-slate-900 pb-2 border-b border-slate-200">
-            Typography & Style Controls
-          </h3>
+        <div className="clean-card p-5 sm:p-6 space-y-5">
+          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+            <Sliders className="w-4 h-4 text-brand-600" />
+            <h3 className="text-sm font-bold text-slate-900">
+              Typography & Styling
+            </h3>
+          </div>
 
           <div className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Sample Name</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Sample Name</label>
               <input
                 type="text"
                 value={sampleName}
                 onChange={(e) => setSampleName(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                placeholder="Enter sample name..."
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
               />
             </div>
 
-            {box && (
+            {box ? (
               <>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Font Family</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Font Family</label>
                   <select
                     value={box.fontId}
                     onChange={(e) => updateBox((b) => ({ ...b, fontId: e.target.value }))}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
                   >
                     <option value="great-vibes">Great Vibes (Calligraphy)</option>
                     <option value="playfair-display">Playfair Display (Elegant Serif)</option>
@@ -415,9 +448,9 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                  <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
                     <span>Font Size</span>
-                    <span>{(box.fontSizeRel * 100).toFixed(1)}% of height</span>
+                    <span className="font-mono text-brand-600">{(box.fontSizeRel * 100).toFixed(1)}%</span>
                   </div>
                   <input
                     type="range"
@@ -426,133 +459,140 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
                     step="0.005"
                     value={box.fontSizeRel}
                     onChange={(e) => updateBox((b) => ({ ...b, fontSizeRel: parseFloat(e.target.value) }))}
-                    className="w-full accent-brand-600"
+                    className="w-full accent-brand-600 cursor-pointer"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Text Color</label>
-                    <div className="flex items-center gap-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">Text Color</label>
+                    <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-1.5">
                       <input
                         type="color"
                         value={box.color}
                         onChange={(e) => updateBox((b) => ({ ...b, color: e.target.value }))}
-                        className="w-9 h-9 rounded bg-transparent border-0 cursor-pointer"
+                        className="w-7 h-7 rounded-lg bg-transparent border-0 cursor-pointer"
                       />
                       <span className="text-xs font-mono text-slate-700 uppercase">{box.color}</span>
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Format</label>
-                    <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-lg p-1">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">Format</label>
+                    <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1">
                       <button
                         onClick={() => updateBox((b) => ({ ...b, bold: !b.bold }))}
-                        className={`p-1.5 rounded text-xs font-bold transition-colors ${
-                          box.bold ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                        className={`flex-1 py-1 rounded-lg text-xs font-bold transition-all flex items-center justify-center ${
+                          box.bold ? 'bg-brand-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                         }`}
                         title="Bold"
                       >
-                        <Bold className="w-4 h-4" />
+                        <Bold className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => updateBox((b) => ({ ...b, italic: !b.italic }))}
-                        className={`p-1.5 rounded text-xs font-bold transition-colors ${
-                          box.italic ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                        className={`flex-1 py-1 rounded-lg text-xs font-bold transition-all flex items-center justify-center ${
+                          box.italic ? 'bg-brand-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                         }`}
                         title="Italic"
                       >
-                        <Italic className="w-4 h-4" />
+                        <Italic className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Horizontal Alignment</label>
-                  <div className="grid grid-cols-3 gap-1 bg-slate-50 border border-slate-300 rounded-lg p-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Alignment</label>
+                  <div className="grid grid-cols-3 gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1">
                     <button
                       onClick={() => updateBox((b) => ({ ...b, align: 'left' }))}
-                      className={`py-1.5 rounded flex items-center justify-center text-xs font-medium ${
-                        box.align === 'left' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                      className={`py-1.5 rounded-lg flex items-center justify-center text-xs font-medium transition-all ${
+                        box.align === 'left' ? 'bg-brand-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      <AlignLeft className="w-4 h-4" />
+                      <AlignLeft className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => updateBox((b) => ({ ...b, align: 'center' }))}
-                      className={`py-1.5 rounded flex items-center justify-center text-xs font-medium ${
-                        box.align === 'center' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                      className={`py-1.5 rounded-lg flex items-center justify-center text-xs font-medium transition-all ${
+                        box.align === 'center' ? 'bg-brand-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      <AlignCenter className="w-4 h-4" />
+                      <AlignCenter className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => updateBox((b) => ({ ...b, align: 'right' }))}
-                      className={`py-1.5 rounded flex items-center justify-center text-xs font-medium ${
-                        box.align === 'right' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                      className={`py-1.5 rounded-lg flex items-center justify-center text-xs font-medium transition-all ${
+                        box.align === 'right' ? 'bg-brand-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      <AlignRight className="w-4 h-4" />
+                      <AlignRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-slate-200 space-y-2">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+                <div className="pt-2 border-t border-slate-100 space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700 select-none">
                     <input
                       type="checkbox"
                       checked={box.uppercase}
                       onChange={(e) => updateBox((b) => ({ ...b, uppercase: e.target.checked }))}
-                      className="rounded accent-brand-600"
+                      className="rounded accent-brand-600 w-3.5 h-3.5"
                     />
                     <span>Convert to UPPERCASE</span>
                   </label>
 
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700 select-none">
                     <input
                       type="checkbox"
                       checked={box.autoShrink}
                       onChange={(e) => updateBox((b) => ({ ...b, autoShrink: e.target.checked }))}
-                      className="rounded accent-brand-600"
+                      className="rounded accent-brand-600 w-3.5 h-3.5"
                     />
                     <span>Auto-shrink text on overflow</span>
                   </label>
                 </div>
 
-                <div className="pt-4 border-t border-slate-200">
+                <div className="pt-2">
                   <button
                     onClick={() => {
                       setBox(null);
                       templateApi.saveNameBox(batch.id, null);
                     }}
-                    className="w-full py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                    className="w-full py-2 bg-rose-50 hover:bg-rose-100/80 text-rose-700 border border-rose-200/80 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    Clear Name Box
+                    <span>Clear Name Box</span>
                   </button>
                 </div>
               </>
+            ) : (
+              <div className="text-center py-8 text-slate-400 text-xs">
+                Draw a box on the template canvas to configure text properties.
+              </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* Server Rendered Check Modal / Overlay */}
+      {/* Server Rendered Check Modal */}
       {serverPreviewUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fadeIn">
-          <div className="bg-white rounded-2xl w-full max-w-4xl p-6 border border-slate-200 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-slate-900">Server PDF Render Verification</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fadeIn">
+          <div className="bg-white rounded-2xl w-full max-w-4xl p-6 border border-slate-200 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4 animate-slideUp relative">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Eye className="w-5 h-5 text-brand-600" />
+                <h3 className="text-base font-bold text-slate-900">Server PDF Render Verification</h3>
+              </div>
               <button
                 onClick={() => setServerPreviewUrl(null)}
-                className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-md text-xs font-medium"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
               >
-                Close
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+            <div className="border border-slate-200/90 rounded-xl overflow-hidden bg-slate-50 shadow-xs">
               <img src={serverPreviewUrl} alt="Server Output Preview" className="w-full h-auto block" />
             </div>
           </div>

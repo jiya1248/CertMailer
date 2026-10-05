@@ -2,12 +2,25 @@ import { Router, Response } from 'express';
 import { db } from '../db/connection';
 import { requireAuth, AuthenticatedRequest } from '../middleware/auth';
 import { getBatchSendSummary } from '../services/sendQueue.service';
+import { getCombinedAnalytics, syncAndResetDailyQuota } from '../services/quota.service';
 
 const router = Router();
 router.use(requireAuth);
 
+router.get('/combined', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const data = await getCombinedAnalytics();
+    return res.json(data);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    // Keep daily quota in sync
+    await syncAndResetDailyQuota();
+
     const totals = (await db.prepare(`
       SELECT
         COUNT(*) as totalRecipients,

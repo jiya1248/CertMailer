@@ -17,31 +17,42 @@ export const ToastContainer: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full px-4 sm:px-0 pointer-events-none">
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`pointer-events-auto flex items-start gap-3 p-4 rounded-xl border shadow-xl backdrop-blur-md transition-all animate-slideUp ${
+          className={`pointer-events-auto flex items-start gap-3 p-4 rounded-2xl border bg-white shadow-xl transition-all animate-slideUp ${
             toast.type === 'success'
-              ? 'bg-white border-emerald-300 text-slate-900 shadow-emerald-500/10'
+              ? 'border-emerald-200/90 shadow-emerald-500/5'
               : toast.type === 'error'
-              ? 'bg-white border-rose-300 text-slate-900 shadow-rose-500/10'
-              : 'bg-white border-slate-300 text-slate-900 shadow-slate-500/10'
+              ? 'border-rose-200/90 shadow-rose-500/5'
+              : 'border-slate-200/90 shadow-slate-500/5'
           }`}
         >
           {toast.type === 'success' ? (
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 flex-shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
           ) : toast.type === 'error' ? (
-            <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
+            <div className="w-8 h-8 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 flex-shrink-0">
+              <AlertCircle className="w-4 h-4" />
+            </div>
           ) : (
-            <Info className="w-5 h-5 text-sky-600 flex-shrink-0 mt-0.5" />
+            <div className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-600 flex-shrink-0">
+              <Info className="w-4 h-4" />
+            </div>
           )}
-          <div className="flex-1">
-            <h4 className="text-sm font-semibold">{toast.title}</h4>
-            {toast.message && <p className="text-xs text-slate-600 mt-0.5">{toast.message}</p>}
+          <div className="flex-1 min-w-0 pt-0.5">
+            <h4 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">{toast.title}</h4>
+            {toast.message && (
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed break-words">{toast.message}</p>
+            )}
           </div>
-          <button onClick={() => onDismiss(toast.id)} className="text-slate-400 hover:text-slate-700 transition-colors">
-            <X className="w-4 h-4" />
+          <button
+            onClick={() => onDismiss(toast.id)}
+            className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1 rounded-lg transition-colors flex-shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       ))}

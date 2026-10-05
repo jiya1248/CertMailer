@@ -51,11 +51,14 @@ const testEmailSchema = z.object({
   recipientName: z.string().min(1),
 });
 
-router.get('/email-account', (req: AuthenticatedRequest, res: Response, next) => {
+router.get('/email-account', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const { syncAndResetDailyQuota } = await import('../services/quota.service');
+    await syncAndResetDailyQuota();
+
     const account = db.prepare(`
       SELECT id, provider, from_email, from_name, reply_to, google_email, smtp_host, smtp_port, smtp_secure,
-             smtp_user, is_verified, last_verified_at, daily_quota, sent_today, created_at
+             smtp_user, is_verified, last_verified_at, daily_quota, sent_today, quota_reset_at, created_at
       FROM email_account
       LIMIT 1
     `).get() as any;
@@ -189,7 +192,8 @@ router.put('/email-account', (req: AuthenticatedRequest, res: Response, next) =>
   try {
     const body = emailAccountSchema.parse(req.body);
     const accountId = 'default_account';
-    const encryptedPassword = encryptPassword(body.smtpPassword);
+    const cleanedPassword = body.smtpPassword.trim().replace(/\s+/g, '');
+    const encryptedPassword = encryptPassword(cleanedPassword);
 
     const existing = db.prepare('SELECT id FROM email_account WHERE id = ?').get(accountId);
 

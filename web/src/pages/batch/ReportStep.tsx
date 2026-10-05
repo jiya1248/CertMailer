@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { recipientsApi, sendApi } from '../../api';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Download, Search, RefreshCw, Send, ExternalLink } from 'lucide-react';
+import { Download, Search, RefreshCw, Send, ExternalLink, FileSpreadsheet, CheckCircle2 } from 'lucide-react';
 
 interface ReportStepProps {
   batch: any;
@@ -78,47 +78,54 @@ export const ReportStep: React.FC<ReportStepProps> = ({ batch, showToast }) => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      <div className="glass-panel p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="max-w-7xl mx-auto space-y-6 animate-fadeIn">
+      {/* Step Header */}
+      <div className="clean-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Step 10: Full Execution Report & Audit History</h2>
-          <p className="text-sm text-slate-500">
-            Complete per-recipient delivery history, error logs, and CSV report export.
+          <div className="flex items-center gap-2 mb-1">
+            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-brand-50 text-brand-700 border border-brand-200">
+              Step 10 of 10
+            </span>
+            <span className="text-xs font-semibold text-slate-400">Audit & Archival</span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900">Full Execution Report & Delivery History</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Complete recipient delivery records, error diagnostics, per-user manual resend, and CSV export.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={exportCsv}
-            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors"
-          >
-            <Download className="w-4 h-4" />
-            <span>Export CSV Report</span>
-          </button>
-        </div>
+
+        <button
+          onClick={exportCsv}
+          className="px-4 py-2 bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors shadow-2xs self-start md:self-auto"
+        >
+          <Download className="w-4 h-4" />
+          <span>Export CSV Report</span>
+        </button>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="glass-panel p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="relative w-full sm:w-72">
+      <div className="clean-card p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3.5">
+        <div className="relative w-full sm:w-80">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name or email..."
-            className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+            placeholder="Search recipient name or email..."
+            className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-brand-500 shadow-xs placeholder:text-slate-400"
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
+        {/* Filter Pills */}
+        <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto no-scrollbar">
           {['ALL', 'SENT', 'FAILED', 'PENDING', 'SKIPPED'].map((st) => (
             <button
               key={st}
               onClick={() => setFilterStatus(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                 filterStatus === st
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200'
+                  ? 'bg-brand-600 text-white shadow-2xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70 border border-slate-200/70'
               }`}
             >
               {st}
@@ -128,10 +135,24 @@ export const ReportStep: React.FC<ReportStepProps> = ({ batch, showToast }) => {
       </div>
 
       {/* Recipient Report Table */}
-      <div className="glass-panel p-6 space-y-4">
-        <div className="overflow-x-auto max-h-[600px] rounded-xl border border-slate-200">
-          <table className="w-full text-left text-sm text-slate-700">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase border-b border-slate-200 sticky top-0">
+      <div className="clean-card p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="text-xs text-slate-500">
+            Showing <strong className="font-semibold text-slate-800">{filteredRecipients.length}</strong> of{' '}
+            <strong className="font-semibold text-slate-800">{recipients.length}</strong> records
+          </div>
+          <button
+            onClick={fetchRecipients}
+            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+            title="Refresh records"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="overflow-x-auto max-h-[600px] rounded-xl border border-slate-200/90">
+          <table className="w-full text-left text-xs sm:text-sm text-slate-700">
+            <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200 sticky top-0">
               <tr>
                 <th className="px-4 py-3">#</th>
                 <th className="px-4 py-3">Name</th>
@@ -146,10 +167,10 @@ export const ReportStep: React.FC<ReportStepProps> = ({ batch, showToast }) => {
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
               {filteredRecipients.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
+                <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
                   <td className="px-4 py-3 font-mono text-xs text-slate-400">{r.row_index}</td>
                   <td className="px-4 py-3 font-medium text-slate-900">{r.name}</td>
-                  <td className="px-4 py-3 font-mono text-slate-600">{r.email}</td>
+                  <td className="px-4 py-3 font-mono text-slate-500 text-xs">{r.email}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={r.cert_status} />
                   </td>
@@ -157,33 +178,33 @@ export const ReportStep: React.FC<ReportStepProps> = ({ batch, showToast }) => {
                     <StatusBadge status={r.email_status} />
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-slate-500">{r.email_attempts}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-500">
-                    {r.sent_at ? new Date(r.sent_at).toLocaleString() : '&mdash;'}
+                  <td className="px-4 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">
+                    {r.sent_at ? new Date(r.sent_at).toLocaleString() : <span className="text-slate-300">&mdash;</span>}
                   </td>
                   <td className="px-4 py-3 text-xs text-rose-600 max-w-xs truncate">
-                    {r.last_email_error || r.cert_error || r.skip_reason || '&mdash;'}
+                    {r.last_email_error || r.cert_error || r.skip_reason || <span className="text-slate-300">&mdash;</span>}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex items-center justify-end gap-1.5">
                       {r.cert_status === 'GENERATED' && (
                         <a
                           href={`/api/recipients/${r.id}/certificate`}
                           target="_blank"
                           rel="noreferrer"
-                          className="p-1.5 text-slate-400 hover:text-brand-600 transition-colors"
+                          className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-slate-100 rounded-lg transition-colors"
                           title="View Certificate PDF"
                         >
-                          <ExternalLink className="w-4 h-4" />
+                          <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
                       <button
                         onClick={() => handleManualResend(r)}
                         disabled={resendingId === r.id}
-                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded text-xs font-medium flex items-center gap-1 transition-colors"
+                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors"
                         title="Resend Certificate Email"
                       >
                         <Send className="w-3 h-3" />
-                        <span>Resend</span>
+                        <span>{resendingId === r.id ? 'Resending...' : 'Resend'}</span>
                       </button>
                     </div>
                   </td>

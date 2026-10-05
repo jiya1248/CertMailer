@@ -74,4 +74,5 @@ export const settingsApi = {
 
 export const dashboardApi = {
   get: () => apiFetch('/api/dashboard'),
+  getCombined: () => apiFetch('/api/dashboard/combined'),
 };

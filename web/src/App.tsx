@@ -4,6 +4,7 @@ import { ToastContainer, ToastMessage } from './components/Toast';
 import { StepperNav, StepInfo } from './components/StepperNav';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
+import { CombinedDashboard } from './pages/CombinedDashboard';
 import { Settings } from './pages/Settings';
 
 import { TemplateStep } from './pages/batch/TemplateStep';
@@ -16,6 +17,7 @@ import { TestSendStep } from './pages/batch/TestSendStep';
 import { ReviewStep } from './pages/batch/ReviewStep';
 import { SendStep } from './pages/batch/SendStep';
 import { ReportStep } from './pages/batch/ReportStep';
+import { MailerSection } from '../../MailerAutomation/integration/MailerSection';
 
 import {
   Award,
@@ -23,18 +25,26 @@ import {
   FolderKanban,
   Settings as SettingsIcon,
   LogOut,
-  Plus,
-  ChevronRight,
+  ChevronLeft,
+  Calendar,
+  Mail,
+  TrendingUp,
 } from 'lucide-react';
 
 export function App() {
   const [user, setUser] = useState<any>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'batch' | 'settings'>('dashboard');
 
-  const [activeBatchId, setActiveBatchId] = useState<string | null>(null);
+  // Initialize state from URL query tags
+  const initialParams = new URLSearchParams(window.location.search);
+  const initialTab = (initialParams.get('tab') as 'dashboard' | 'mailer' | 'combined' | 'batch' | 'settings') || 'dashboard';
+  const initialBatchId = initialParams.get('batchId') || null;
+  const initialStep = Math.max(1, Math.min(10, Number(initialParams.get('step')) || 1));
+
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'mailer' | 'combined' | 'batch' | 'settings'>(initialTab);
+  const [activeBatchId, setActiveBatchId] = useState<string | null>(initialBatchId);
   const [currentBatch, setCurrentBatch] = useState<any>(null);
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState<number>(initialStep);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -73,6 +83,19 @@ export function App() {
     }
   }, [activeBatchId]);
 
+  // Synchronize state with URL query tags
+  useEffect(() => {
+    if (!user) return;
+    const params = new URLSearchParams();
+    params.set('tab', activeTab);
+    if (activeBatchId && activeTab === 'batch') {
+      params.set('batchId', activeBatchId);
+      params.set('step', String(currentStep));
+    }
+    const newRelativePathQuery = window.location.pathname + '?' + params.toString();
+    window.history.replaceState(null, '', newRelativePathQuery);
+  }, [activeTab, activeBatchId, currentStep, user]);
+
   const handleSelectBatch = (batchId: string) => {
     setActiveBatchId(batchId);
     setActiveTab('batch');
@@ -87,8 +110,9 @@ export function App() {
 
   if (loadingAuth) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-500">
-        <div className="w-8 h-8 border-2 border-brand-500 border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center text-slate-500 gap-3">
+        <div className="w-9 h-9 border-2 border-brand-500 border-t-transparent rounded-full animate-spin" />
+        <span className="text-xs font-medium text-slate-400">Loading CertMailer...</span>
       </div>
     );
   }
@@ -181,58 +205,99 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
+    <div className="min-h-screen bg-slate-50/60 text-slate-900 flex flex-col font-sans">
       {/* Top Navbar */}
-      <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-40 shadow-sm">
+      <header className="h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-40 shadow-xs">
+        {/* Brand Logo & Name */}
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center font-bold shadow-lg shadow-brand-600/30">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white flex items-center justify-center font-bold shadow-xs">
             <Award className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="font-bold text-slate-900 text-base leading-none">CertMailer</h1>
-            <span className="text-[10px] text-slate-500 font-mono">Reusable Certificate Generator</span>
+            <div className="flex items-center gap-1.5">
+              <h1 className="font-bold text-slate-900 text-base leading-none tracking-tight">CertMailer</h1>
+              <span className="text-[10px] font-semibold bg-brand-50 text-brand-700 border border-brand-200 px-1.5 py-0.2 rounded-md">
+                Admin
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-400 font-medium hidden sm:inline-block">
+              Certificate Automation & Mailer
+            </span>
           </div>
         </div>
 
         {/* Global Navigation Tabs */}
-        <nav className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <nav className="flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70">
           <button
-            onClick={() => setActiveTab('dashboard')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-              activeTab === 'dashboard' ? 'bg-brand-600 text-white shadow' : 'text-slate-600 hover:text-slate-900'
+            onClick={() => setActiveTab('combined')}
+            className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+              activeTab === 'combined'
+                ? 'bg-white text-brand-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>Dashboard</span>
+            <TrendingUp className="w-3.5 h-3.5 text-brand-600" />
+            <span>Combined Analytics</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('dashboard')}
+            className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+              activeTab === 'dashboard'
+                ? 'bg-white text-brand-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+            }`}
+          >
+            <Award className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Certificates</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('mailer')}
+            className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+              activeTab === 'mailer'
+                ? 'bg-white text-brand-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+            }`}
+          >
+            <Mail className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Mailer Automation</span>
           </button>
           {activeBatchId && (
             <button
               onClick={() => setActiveTab('batch')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                activeTab === 'batch' ? 'bg-brand-600 text-white shadow' : 'text-slate-600 hover:text-slate-900'
+              className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                activeTab === 'batch'
+                  ? 'bg-white text-brand-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
               }`}
             >
               <FolderKanban className="w-3.5 h-3.5" />
-              <span>Batch Workflow</span>
+              <span className="hidden sm:inline">Batch Workflow</span>
             </button>
           )}
           <button
             onClick={() => setActiveTab('settings')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-              activeTab === 'settings' ? 'bg-brand-600 text-white shadow' : 'text-slate-600 hover:text-slate-900'
+            className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+              activeTab === 'settings'
+                ? 'bg-white text-brand-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
             <SettingsIcon className="w-3.5 h-3.5" />
-            <span>Settings</span>
+            <span className="hidden sm:inline">Settings</span>
           </button>
         </nav>
 
         {/* User Info & Logout */}
         <div className="flex items-center gap-3">
-          <span className="text-xs font-medium text-slate-700 hidden sm:inline">{user.name}</span>
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-full bg-brand-50 border border-brand-200 text-brand-700 font-bold text-xs flex items-center justify-center">
+              {user.name ? user.name.charAt(0).toUpperCase() : 'A'}
+            </div>
+            <span className="text-xs font-medium text-slate-700 hidden md:inline">{user.name}</span>
+          </div>
           <button
             onClick={handleLogout}
-            className="p-2 text-slate-500 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition-colors"
+            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
             title="Log out"
           >
             <LogOut className="w-4 h-4" />
@@ -241,25 +306,72 @@ export function App() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 pb-12">
+      <main className="flex-1 pb-16">
+        {activeTab === 'combined' && (
+          <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+            <CombinedDashboard
+              onNavigateToCertificates={() => setActiveTab('dashboard')}
+              onNavigateToMailer={() => setActiveTab('mailer')}
+              onNavigateToSettings={() => setActiveTab('settings')}
+              onSelectBatch={handleSelectBatch}
+              showToast={showToast}
+            />
+          </div>
+        )}
+
         {activeTab === 'dashboard' && (
-          <div className="p-6">
-            <Dashboard onSelectBatch={handleSelectBatch} showToast={showToast} />
+          <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+            <Dashboard onSelectBatch={handleSelectBatch} onNavigateToMailer={() => setActiveTab('mailer')} showToast={showToast} />
+          </div>
+        )}
+
+        {activeTab === 'mailer' && (
+          <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+            <MailerSection
+              showToast={showToast}
+              onNavigateToSettings={() => setActiveTab('settings')}
+              onNavigateToCombined={() => setActiveTab('combined')}
+            />
           </div>
         )}
 
         {activeTab === 'settings' && (
-          <div className="p-6">
+          <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
             <Settings showToast={showToast} />
           </div>
         )}
 
         {activeTab === 'batch' && currentBatch && (
           <div>
+            {/* Batch Context Banner */}
+            <div className="bg-white border-b border-slate-200/60 px-4 sm:px-6 py-2 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setActiveTab('dashboard')}
+                  className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-brand-600 transition-colors"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Dashboard</span>
+                </button>
+                <span className="text-slate-300">/</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-900 truncate max-w-[200px] sm:max-w-none">
+                    {currentBatch.name}
+                  </span>
+                  {currentBatch.event_name && (
+                    <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md font-medium">
+                      <Calendar className="w-3 h-3 text-slate-400" />
+                      {currentBatch.event_name}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Stepper Navigation */}
             <StepperNav steps={steps} currentStep={currentStep} onSelectStep={setCurrentStep} />
 
-            <div className="p-6">
+            <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
               {currentStep === 1 && (
                 <TemplateStep
                   batch={currentBatch}

@@ -27,26 +27,49 @@ export interface EmailAccountConfig {
   sent_today: number;
 }
 
-export function createTransporter(account: EmailAccountConfig) {
+let cachedTransporter: nodemailer.Transporter | null = null;
+let cachedTransporterKey = '';
+
+export function getPooledTransporter(account: EmailAccountConfig): nodemailer.Transporter {
   if (!account.smtp_password_enc) {
     throw new AppError('SMTP_PASSWORD_MISSING', 'SMTP password is missing for SMTP provider.', 400);
   }
-  const password = decryptPassword(account.smtp_password_enc);
-  return nodemailer.createTransport({
+  const rawPassword = decryptPassword(account.smtp_password_enc);
+  const password = rawPassword.trim().replace(/\s+/g, '');
+  const user = (account.smtp_user || account.from_email).trim();
+  const key = `${user}:${password}:${account.smtp_host || 'smtp.gmail.com'}:${account.smtp_port || 465}:${account.smtp_secure}`;
+
+  if (cachedTransporter && cachedTransporterKey === key) {
+    return cachedTransporter;
+  }
+
+  cachedTransporter = nodemailer.createTransport({
+    pool: true,
+    maxConnections: 5,
+    maxMessages: 200,
+    rateDelta: 1000,
+    rateLimit: 10,
     host: account.smtp_host || 'smtp.gmail.com',
     port: account.smtp_port || 465,
     secure: Boolean(account.smtp_secure),
     auth: {
-      user: account.smtp_user || account.from_email,
+      user,
       pass: password,
     },
     tls: {
       rejectUnauthorized: false,
     },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
+    connectionTimeout: 60000,
+    greetingTimeout: 30000,
+    socketTimeout: 300000,
   });
+
+  cachedTransporterKey = key;
+  return cachedTransporter;
+}
+
+export function createTransporter(account: EmailAccountConfig) {
+  return getPooledTransporter(account);
 }
 
 export async function verifyAndSaveEmailAccount(
@@ -57,7 +80,8 @@ export async function verifyAndSaveEmailAccount(
   smtpPasswordPlain: string
 ): Promise<{ success: boolean; message: string }> {
   const { encryptPassword } = require('./crypto.service');
-  const encryptedPassword = encryptPassword(smtpPasswordPlain);
+  const cleanedPassword = smtpPasswordPlain.trim().replace(/\s+/g, '');
+  const encryptedPassword = encryptPassword(cleanedPassword);
 
   const accountId = 'default_account';
   const existing = db.prepare('SELECT * FROM email_account WHERE id = ?').get(accountId) as EmailAccountConfig | undefined;
@@ -209,4 +233,127 @@ export async function sendMailMessage(
   };
 
   return await transporter.sendMail(mailOptions);
+}
+
+export interface GenericMailParams {
+  toEmail: string;
+  subject: string;
+  bodyText: string;
+  attachments?: { filename: string; path: string; contentType?: string }[];
+  replyTo?: string;
+  customFromName?: string;
+  headers?: Record<string, string>;
+}
+
+export async function sendGenericMailMessage(params: GenericMailParams): Promise<{ messageId: string; response: string }> {
+  const account = db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get() as EmailAccountConfig | undefined;
+
+  if (!account) {
+    throw new AppError(
+      'EMAIL_ACCOUNT_NOT_CONNECTED',
+      'No verified email sender account found. Please connect your Gmail or SMTP credentials in CertMailer Settings.',
+      400
+    );
+  }
+
+  const fromName = params.customFromName || account.from_name || 'CertMailer Team';
+  const fromEmail = account.from_email;
+  const replyTo = params.replyTo || account.reply_to || undefined;
+
+  if (account.provider === 'gmail_oauth') {
+    const auth = await getValidOAuth2Client(account);
+    const gmail = google.gmail({ version: 'v1', auth });
+
+    const streamTransporter = nodemailer.createTransport({
+      streamTransport: true,
+      newline: 'windows',
+      buffer: true,
+    });
+
+    const mailOptions = {
+      from: `"${fromName}" <${fromEmail}>`,
+      to: params.toEmail,
+      replyTo,
+      subject: params.subject,
+      text: params.bodyText,
+      attachments: (params.attachments || []).map((att) => ({
+        filename: att.filename,
+        path: att.path,
+        contentType: att.contentType,
+      })),
+      headers: params.headers,
+    };
+
+    const mailRes = await streamTransporter.sendMail(mailOptions);
+    const rawBuffer = mailRes.message as Buffer;
+    const base64Raw = rawBuffer
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+
+    try {
+      const res = await gmail.users.messages.send({
+        userId: 'me',
+        requestBody: {
+          raw: base64Raw,
+        },
+      });
+
+      try {
+        db.prepare('UPDATE email_account SET sent_today = sent_today + 1 WHERE id = ?').run(account.id);
+      } catch {}
+
+      return {
+        messageId: res.data.id || `gmail_${Date.now()}`,
+        response: `Google Gmail API accepted message ID ${res.data.id}`,
+      };
+    } catch (err: any) {
+      const msg = err.response?.data?.error?.message || err.message || 'Gmail API request failed';
+      throw new AppError('GMAIL_API_SEND_FAILED', `Gmail API send failed: ${msg}`, 400);
+    }
+  }
+
+  if (account.daily_quota && account.sent_today >= account.daily_quota) {
+    throw new AppError('QUOTA_EXCEEDED', `Daily sending quota of ${account.daily_quota} reached.`, 429);
+  }
+
+  // Provider is SMTP
+  const transporter = createTransporter(account);
+  const mailOptions = {
+    from: `"${fromName}" <${fromEmail}>`,
+    to: params.toEmail,
+    replyTo,
+    subject: params.subject,
+    text: params.bodyText,
+    attachments: (params.attachments || []).map((att) => ({
+      filename: att.filename,
+      path: att.path,
+      contentType: att.contentType,
+    })),
+    headers: params.headers,
+  };
+
+  let timeoutHandle: NodeJS.Timeout;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutHandle = setTimeout(() => {
+      reject(new Error(`SMTP send timed out after 45s for recipient: ${params.toEmail}`));
+    }, 45000);
+  });
+
+  let info: any;
+  try {
+    info = await Promise.race([transporter.sendMail(mailOptions), timeoutPromise]);
+  } finally {
+    clearTimeout(timeoutHandle!);
+  }
+
+  try {
+    db.prepare('UPDATE email_account SET sent_today = sent_today + 1 WHERE id = ?').run(account.id);
+  } catch {}
+
+  return {
+    messageId: info.messageId || `smtp_${Date.now()}`,
+    response: info.response || 'Delivered successfully',
+  };
 }

@@ -19,6 +19,7 @@ import emailRoutes from './routes/email.routes';
 import sendRoutes from './routes/send.routes';
 import settingsRoutes from './routes/settings.routes';
 import dashboardRoutes from './routes/dashboard.routes';
+import mailerRoutes from '../MailerAutomation/server/routes';
 
 const logger = pino({
   level: env.LOG_LEVEL,
@@ -69,10 +70,11 @@ app.use('/api', emailRoutes);
 app.use('/api', sendRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/mailer', mailerRoutes);
 
-// Serve Vite frontend (static dist/web or Vite dev server middleware)
+// Serve Vite frontend (static dist/web in production, or live Vite dev server in development)
 const frontendDist = path.resolve(__dirname, '../dist/web');
-if (fs.existsSync(frontendDist)) {
+if (env.NODE_ENV === 'production' && fs.existsSync(frontendDist)) {
   app.use(express.static(frontendDist));
   app.get('*', (req, res, next) => {
     if (req.url.startsWith('/api')) {

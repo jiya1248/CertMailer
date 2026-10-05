@@ -4,7 +4,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import {
   Award,
   Users,
-  CheckCircle,
+  CheckCircle2,
   AlertTriangle,
   Plus,
   ArrowRight,
@@ -14,14 +14,19 @@ import {
   ChevronRight,
   Trash2,
   Clock,
+  Calendar,
+  Sparkles,
+  Settings as SettingsIcon,
+  Mail,
 } from 'lucide-react';
 
 interface DashboardProps {
   onSelectBatch: (batchId: string) => void;
+  onNavigateToMailer?: () => void;
   showToast: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, showToast }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, onNavigateToMailer, showToast }) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -53,10 +58,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, showToast }
 
   const handleCreateBatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newBatchName) return;
+    if (!newBatchName.trim()) return;
     setCreating(true);
     try {
-      const b = await batchApi.create({ name: newBatchName, eventName: newEventName });
+      const b = await batchApi.create({ name: newBatchName.trim(), eventName: newEventName.trim() });
       showToast('success', 'Batch created', `Created batch ${b.name}`);
       setNewBatchName('');
       setNewEventName('');
@@ -86,9 +91,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, showToast }
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-slate-500">
-        <div className="w-8 h-8 border-2 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-        <span>Loading dashboard analytics...</span>
+      <div className="py-24 text-center text-slate-500 space-y-3">
+        <div className="w-8 h-8 border-2 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto" />
+        <span className="text-xs font-medium text-slate-400">Loading dashboard analytics...</span>
       </div>
     );
   }
@@ -118,117 +123,177 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, showToast }
       : filteredBatches.slice(startIndex, startIndex + effectivePageSize);
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8">
+    <div className="space-y-6 sm:space-y-8 animate-fadeIn">
       {/* Metrics Row */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="glass-panel p-5 border-l-4 border-l-brand-500">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold uppercase">Total Recipients</span>
-            <Users className="w-4 h-4 text-brand-500" />
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
+        {/* Total Recipients */}
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Recipients</span>
+            <div className="w-8 h-8 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center border border-brand-100">
+              <Users className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-3xl font-black text-slate-900 mt-2">{metrics.totalRecipients}</div>
+          <div className="mt-3">
+            <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+              {metrics.totalRecipients || 0}
+            </div>
+            <span className="text-[11px] text-slate-400 font-medium">Across all batches</span>
+          </div>
         </div>
 
-        <div className="glass-panel p-5 border-l-4 border-l-emerald-500">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold uppercase">Emails Sent</span>
-            <CheckCircle className="w-4 h-4 text-emerald-500" />
+        {/* Emails Sent */}
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Sent</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-3xl font-black text-emerald-600 mt-2">{metrics.sentRecipients}</div>
+          <div className="mt-3">
+            <div className="text-2xl sm:text-3xl font-extrabold text-emerald-600 tracking-tight">
+              {metrics.sentRecipients || 0}
+            </div>
+            <span className="text-[11px] text-slate-400 font-medium">Delivered successfully</span>
+          </div>
         </div>
 
-        <div className="glass-panel p-5 border-l-4 border-l-sky-500">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold uppercase">PDFs Generated</span>
-            <Award className="w-4 h-4 text-sky-500" />
+        {/* PDFs Generated */}
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">PDFs Ready</span>
+            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center border border-sky-100">
+              <Award className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-3xl font-black text-sky-600 mt-2">{metrics.generatedCertificates}</div>
+          <div className="mt-3">
+            <div className="text-2xl sm:text-3xl font-extrabold text-sky-600 tracking-tight">
+              {metrics.generatedCertificates || 0}
+            </div>
+            <span className="text-[11px] text-slate-400 font-medium">Certificates rendered</span>
+          </div>
         </div>
 
-        <div className="glass-panel p-5 border-l-4 border-l-amber-500">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold uppercase">Pending</span>
-            <Clock className="w-4 h-4 text-amber-500" />
+        {/* Pending */}
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Pending</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
+              <Clock className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-3xl font-black text-amber-600 mt-2">{metrics.pendingRecipients || 0}</div>
+          <div className="mt-3">
+            <div className="text-2xl sm:text-3xl font-extrabold text-amber-600 tracking-tight">
+              {metrics.pendingRecipients || 0}
+            </div>
+            <span className="text-[11px] text-slate-400 font-medium">Awaiting dispatch</span>
+          </div>
         </div>
 
-        <div className="glass-panel p-5 border-l-4 border-l-rose-500">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold uppercase">Failures</span>
-            <AlertTriangle className="w-4 h-4 text-rose-500" />
+        {/* Failures */}
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between col-span-2 sm:col-span-1">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Failures</span>
+            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-3xl font-black text-rose-600 mt-2">{metrics.failedRecipients}</div>
+          <div className="mt-3">
+            <div className="text-2xl sm:text-3xl font-extrabold text-rose-600 tracking-tight">
+              {metrics.failedRecipients || 0}
+            </div>
+            <span className="text-[11px] text-slate-400 font-medium">Delivery issues</span>
+          </div>
         </div>
       </div>
 
+
+
       {/* Account Notice if unverified */}
       {(!emailAccount || !emailAccount.is_verified) && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-4">
+        <div className="p-4 bg-amber-50/80 border border-amber-200/90 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
           <div className="flex items-center gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0" />
-            <p className="text-xs text-amber-800">
-              <strong className="font-bold">Email Account Setup Required:</strong> Please configure and verify your Gmail App Password SMTP settings in Settings before sending batches.
+            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <p className="text-xs sm:text-sm text-amber-900 leading-snug">
+              <strong className="font-bold">Email Account Verification Required:</strong> Configure your Gmail App Password SMTP or Google OAuth in Settings before launching email batches.
             </p>
           </div>
         </div>
       )}
 
       {/* Create Batch Card */}
-      <div className="glass-panel p-6 space-y-4">
-        <h3 className="text-lg font-bold text-slate-900">Create New Certificate Batch</h3>
-        <form onSubmit={handleCreateBatch} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+      <div className="clean-card p-5 sm:p-6 space-y-4">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center text-brand-600">
+            <Plus className="w-4 h-4" />
+          </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Batch Name</label>
+            <h3 className="text-base font-bold text-slate-900">Create New Certificate Batch</h3>
+            <p className="text-xs text-slate-500">Initiate a new certificate generation & mailing pipeline</p>
+          </div>
+        </div>
+
+        <form onSubmit={handleCreateBatch} className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-end pt-1">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Batch Name</label>
             <input
               type="text"
               required
               value={newBatchName}
               onChange={(e) => setNewBatchName(e.target.value)}
               placeholder="e.g. Annual Tech Symposium 2026"
-              className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+              className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs transition-all placeholder:text-slate-400"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Event Name (Optional)</label>
-            <input
-              type="text"
-              value={newEventName}
-              onChange={(e) => setNewEventName(e.target.value)}
-              placeholder="e.g. National Web Development Workshop"
-              className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-            />
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Event Name (Optional)</label>
+            <div className="relative">
+              <input
+                type="text"
+                value={newEventName}
+                onChange={(e) => setNewEventName(e.target.value)}
+                placeholder="e.g. Web Development Workshop"
+                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs transition-all placeholder:text-slate-400"
+              />
+            </div>
           </div>
 
           <button
             type="submit"
-            disabled={creating || !newBatchName}
-            className="px-5 py-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white font-semibold rounded-xl shadow-lg shadow-brand-600/20 flex items-center justify-center gap-2 transition-all"
+            disabled={creating || !newBatchName.trim()}
+            className="px-5 py-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white font-semibold rounded-xl shadow-xs hover:shadow-sm flex items-center justify-center gap-2 transition-all duration-150 text-sm h-[42px]"
           >
             <Plus className="w-4 h-4" />
-            <span>Create & Open Batch</span>
+            <span>{creating ? 'Creating...' : 'Create & Open Batch'}</span>
           </button>
         </form>
       </div>
 
       {/* All Batches Table */}
-      <div className="glass-panel p-6 space-y-4">
+      <div className="clean-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <FolderKanban className="w-5 h-5 text-brand-600" />
-            <h3 className="text-lg font-bold text-slate-900">
-              Certificate Batches History{' '}
-              <span className="text-sm font-normal text-slate-500">
-                ({filteredBatches.length}{filteredBatches.length !== recentBatches.length ? ` of ${recentBatches.length}` : ''})
-              </span>
-            </h3>
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+              <FolderKanban className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Certificate Batches History{' '}
+                <span className="text-xs font-normal text-slate-500">
+                  ({filteredBatches.length}{filteredBatches.length !== recentBatches.length ? ` of ${recentBatches.length}` : ''})
+                </span>
+              </h3>
+              <p className="text-xs text-slate-500">Manage and track your certificate campaigns</p>
+            </div>
           </div>
 
           {/* Search & Filter Controls */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 sm:flex-initial">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
@@ -237,7 +302,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, showToast }
                   setCurrentPage(1);
                 }}
                 placeholder="Search batches..."
-                className="pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 w-48 md:w-56"
+                className="pl-8.5 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs w-full sm:w-52"
               />
             </div>
 
@@ -247,7 +312,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, showToast }
                 setStatusFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="py-1.5 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-700 focus:outline-none focus:border-brand-500"
+              className="py-1.5 px-3 text-xs bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:border-brand-500 shadow-xs"
             >
               <option value="ALL">All Statuses</option>
               <option value="COMPLETED">Completed</option>
@@ -259,18 +324,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, showToast }
         </div>
 
         {recentBatches.length === 0 ? (
-          <div className="text-center py-8 text-slate-500 text-sm">
-            No certificate batches created yet. Use the form above to start your first batch.
+          <div className="text-center py-12 text-slate-400 text-sm space-y-2">
+            <FolderKanban className="w-8 h-8 mx-auto opacity-40 text-slate-400" />
+            <p>No certificate batches created yet. Use the form above to start your first batch.</p>
           </div>
         ) : filteredBatches.length === 0 ? (
-          <div className="text-center py-8 text-slate-400 text-sm">
-            No batches matching "{searchQuery}".
+          <div className="text-center py-10 text-slate-400 text-sm space-y-2">
+            <Search className="w-6 h-6 mx-auto opacity-40" />
+            <p>No batches found matching "{searchQuery}".</p>
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <div className="overflow-x-auto rounded-xl border border-slate-200/80">
               <table className="w-full text-left text-sm text-slate-700">
-                <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase border-b border-slate-200">
+                <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
                   <tr>
                     <th className="px-4 py-3">Batch Name</th>
                     <th className="px-4 py-3">Event Name</th>
@@ -283,34 +350,50 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, showToast }
                   {paginatedBatches.map((b: any) => {
                     const s = b.summary || {};
                     return (
-                      <tr key={b.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-4 py-3 font-semibold text-slate-900">{b.name}</td>
-                        <td className="px-4 py-3 text-slate-500">{b.event_name || '—'}</td>
+                      <tr key={b.id} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="px-4 py-3">
+                          <button
+                            onClick={() => onSelectBatch(b.id)}
+                            className="font-semibold text-slate-900 hover:text-brand-600 text-left transition-colors"
+                          >
+                            {b.name}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-slate-500 text-xs">
+                          {b.event_name ? (
+                            <span className="flex items-center gap-1">
+                              <Calendar className="w-3 h-3 text-slate-400" />
+                              {b.event_name}
+                            </span>
+                          ) : (
+                            <span className="text-slate-300">&mdash;</span>
+                          )}
+                        </td>
                         <td className="px-4 py-3">
                           <StatusBadge status={b.status} />
                         </td>
-                        <td className="px-4 py-3 text-xs font-mono">
+                        <td className="px-4 py-3 text-xs">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span>
+                            <span className="font-medium text-slate-700">
                               <span className="text-emerald-600 font-semibold">{s.sent || 0} sent</span> / {s.total || 0} total
                             </span>
                             {s.pending > 0 && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
                                 {s.pending} pending
                               </span>
                             )}
                             {s.failed > 0 && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-rose-50 text-rose-700 border border-rose-200">
                                 {s.failed} failed
                               </span>
                             )}
                           </div>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => onSelectBatch(b.id)}
-                              className="px-3 py-1 bg-brand-50 hover:bg-brand-600 text-brand-600 hover:text-white border border-brand-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                              className="px-3 py-1 bg-brand-50 hover:bg-brand-600 text-brand-700 hover:text-white border border-brand-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all"
                             >
                               <span>Open</span>
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -318,10 +401,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, showToast }
                             <button
                               disabled={deletingId === b.id}
                               onClick={() => handleDeleteBatch(b.id, b.name)}
-                              className="p-1 text-slate-400 hover:text-rose-600 transition-colors rounded"
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                               title="Delete batch"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </td>
@@ -353,7 +436,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, showToast }
                       setPageSize(val);
                       setCurrentPage(1);
                     }}
-                    className="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-xs font-medium text-slate-700"
+                    className="bg-white border border-slate-200 rounded-lg px-2 py-0.5 text-xs font-medium text-slate-700 shadow-2xs"
                   >
                     <option value={10}>10</option>
                     <option value={25}>25</option>
