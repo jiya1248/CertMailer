@@ -54,7 +54,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
     // Check URL query parameters for Google OAuth callback state
     const params = new URLSearchParams(window.location.search);
     if (params.get('oauth_success')) {
-      showToast('success', 'ACSES Gmail Connected!', 'Google Gmail API authenticated successfully.');
+      showToast('success', 'Google Account Connected!', 'Google Gmail API authenticated successfully.');
       window.history.replaceState({}, document.title, window.location.pathname);
       fetchAccount();
     } else if (params.get('oauth_error')) {
@@ -82,7 +82,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
   const handleDisconnectGoogle = async () => {
     try {
       await settingsApi.disconnectGoogle();
-      showToast('info', 'Disconnected', 'ACSES Google Gmail account disconnected.');
+      showToast('info', 'Disconnected', 'Google account disconnected.');
       fetchAccount();
     } catch (err: any) {
       showToast('error', 'Disconnect Error', err.message);
@@ -255,7 +255,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
                 </div>
 
                 <div>
-                  <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Connected ACSES Account</div>
+                  <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Connected Google Account</div>
                   <div className="text-sm font-mono font-bold text-slate-900 mt-1">
                     {isConnected && isGmailOAuth && account?.from_email ? (
                       <span className="text-emerald-600 flex items-center gap-1.5">
@@ -281,7 +281,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
                     className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-800 rounded-xl text-xs font-semibold border border-slate-200 transition-all flex items-center gap-2 shadow-xs"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 text-brand-600 ${connectingGoogle ? 'animate-spin' : ''}`} />
-                    <span>Reconnect ACSES Gmail</span>
+                    <span>Reconnect Google Account</span>
                   </button>
                 ) : (
                   <button
@@ -294,7 +294,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
                     ) : (
                       <Globe className="w-4 h-4" />
                     )}
-                    <span>Connect ACSES Gmail Account</span>
+                    <span>Connect Google Account</span>
                   </button>
                 )}
               </div>
