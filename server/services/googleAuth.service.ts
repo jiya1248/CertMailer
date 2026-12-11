@@ -44,7 +44,7 @@ export async function handleGoogleOAuthCallback(code: string) {
   const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
   const userInfo = await oauth2.userinfo.get();
   const email = userInfo.data.email;
-  const name = userInfo.data.name || env.DEFAULT_FROM_NAME || 'ACSES Team';
+  const name = userInfo.data.name || env.DEFAULT_FROM_NAME || 'CertMailer Team';
 
   if (!email) {
     throw new AppError('OAUTH_EMAIL_FETCH_FAILED', 'Failed to retrieve email address from Google Account profile.', 400);
@@ -88,13 +88,13 @@ export async function handleGoogleOAuthCallback(code: string) {
   return {
     email,
     name,
-    message: `ACSES Gmail account (${email}) connected successfully!`,
+    message: `Google Gmail account (${email}) connected successfully!`,
   };
 }
 
 export async function getValidOAuth2Client(account: any) {
   if (!account || account.provider !== 'gmail_oauth') {
-    throw new AppError('EMAIL_ACCOUNT_NOT_CONNECTED', 'ACSES email account is not connected. Please connect ACSES Gmail in Settings.', 400);
+    throw new AppError('EMAIL_ACCOUNT_NOT_CONNECTED', 'Sender email account is not connected. Please connect Google Gmail in Settings.', 400);
   }
 
   const oauth2Client = getOAuth2Client();
@@ -102,7 +102,7 @@ export async function getValidOAuth2Client(account: any) {
   const refreshToken = account.refresh_token_enc ? decryptPassword(account.refresh_token_enc) : '';
 
   if (!refreshToken && !accessToken) {
-    throw new AppError('OAUTH_TOKENS_MISSING', 'Google OAuth tokens are missing or invalid. Please reconnect ACSES Gmail in Settings.', 400);
+    throw new AppError('OAUTH_TOKENS_MISSING', 'Google OAuth tokens are missing or invalid. Please reconnect your Google account in Settings.', 400);
   }
 
   oauth2Client.setCredentials({
@@ -126,7 +126,7 @@ export async function getValidOAuth2Client(account: any) {
 
       oauth2Client.setCredentials(credentials);
     } catch (err: any) {
-      throw new AppError('OAUTH_REFRESH_FAILED', `Failed to refresh Google OAuth token: ${err.message}. Please reconnect ACSES Gmail.`, 401);
+      throw new AppError('OAUTH_REFRESH_FAILED', `Failed to refresh Google OAuth token: ${err.message}. Please reconnect your Google account.`, 401);
     }
   }
 

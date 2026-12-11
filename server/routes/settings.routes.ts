@@ -86,7 +86,7 @@ router.post('/google/disconnect', (req: AuthenticatedRequest, res: Response, nex
       WHERE id = 'default_account'
     `).run();
 
-    return res.json({ success: true, message: 'Google ACSES account disconnected successfully.' });
+    return res.json({ success: true, message: 'Google email account disconnected successfully.' });
   } catch (err) {
     next(err);
   }
@@ -101,7 +101,7 @@ router.post('/send-test-email', async (req: AuthenticatedRequest, res: Response,
     if (!account) {
       throw new AppError(
         'EMAIL_ACCOUNT_NOT_CONNECTED',
-        'ACSES email account is not connected. Please connect ACSES Gmail in Settings before sending.',
+        'Sender email account is not connected. Please connect Google Gmail or SMTP in Settings before sending.',
         400
       );
     }
@@ -160,7 +160,7 @@ router.post('/send-test-email', async (req: AuthenticatedRequest, res: Response,
     fs.writeFileSync(certPath, pdfBytes);
 
     const subject = 'CertMailer Test - Certificate of Participation';
-    const bodyText = `Dear ${body.recipientName},\n\nThis is a real test email sent from CertMailer via your connected ACSES email account (${account.from_email}).\n\nPlease find your sample certificate attached.\n\nBest regards,\n${account.from_name}`;
+    const bodyText = `Dear ${body.recipientName},\n\nThis is a real test email sent from CertMailer via your connected email account (${account.from_email}).\n\nPlease find your sample certificate attached.\n\nBest regards,\n${account.from_name}`;
 
     const batchId = 'test_send_batch';
     const recipientId = crypto.randomUUID();

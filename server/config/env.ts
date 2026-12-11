@@ -18,7 +18,7 @@ const envSchema = z.object({
   MAX_SPREADSHEET_MB: z.coerce.number().default(10),
   EMAIL_CONCURRENCY: z.coerce.number().default(2),
   DEFAULT_DAILY_QUOTA: z.coerce.number().default(450),
-  DEFAULT_FROM_NAME: z.string().default('ACSES Team'),
+  DEFAULT_FROM_NAME: z.string().default('CertMailer Team'),
   LOG_LEVEL: z.string().default('info'),
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
   GOOGLE_CLIENT_SECRET: z.string().optional().default(''),

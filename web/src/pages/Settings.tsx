@@ -12,7 +12,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
   const [connectingGoogle, setConnectingGoogle] = useState(false);
   const [showTestModal, setShowTestModal] = useState(false);
   const [testEmail, setTestEmail] = useState('');
-  const [testName, setTestName] = useState('Jiya Nahar');
+  const [testName, setTestName] = useState('Alex Morgan');
   const [sendingTest, setSendingTest] = useState(false);
 
   // Tab mode: 'gmail' or 'smtp'
@@ -20,7 +20,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
 
   // SMTP Form state
   const [fromEmail, setFromEmail] = useState('');
-  const [fromName, setFromName] = useState('ACSES Team');
+  const [fromName, setFromName] = useState('CertMailer Team');
   const [replyTo, setReplyTo] = useState('');
   const [smtpUser, setSmtpUser] = useState('');
   const [smtpPassword, setSmtpPassword] = useState('');
@@ -37,7 +37,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
           setActiveTab('gmail');
         }
         setFromEmail(acc.from_email || '');
-        setFromName(acc.from_name || 'ACSES Team');
+        setFromName(acc.from_name || 'CertMailer Team');
         setReplyTo(acc.reply_to || '');
         setSmtpUser(acc.smtp_user || '');
       }
@@ -165,7 +165,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
             <span>Official Email Dispatch Settings</span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-xl">
-            Authenticate the official ACSES email account to dispatch personalized certificates directly to recipient inboxes.
+            Authenticate your official organization email account to dispatch personalized certificates directly to recipient inboxes.
           </p>
         </div>
 
@@ -219,7 +219,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
               <div>
                 <h3 className="text-base font-bold text-slate-900">Google Gmail API Integration</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Connect the ACSES Google Account via official OAuth 2.0. Passwords are never shared or stored.
+                  Connect your Google Account via official OAuth 2.0. Passwords are never shared or stored.
                 </p>
               </div>
 
@@ -346,7 +346,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
                 required
                 value={fromEmail}
                 onChange={(e) => setFromEmail(e.target.value)}
-                placeholder="e.g. acses.team@gmail.com"
+                placeholder="e.g. sender@example.com"
                 className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
               />
             </div>
@@ -358,7 +358,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
                 required
                 value={fromName}
                 onChange={(e) => setFromName(e.target.value)}
-                placeholder="e.g. ACSES Team"
+                placeholder="e.g. CertMailer Team"
                 className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
               />
             </div>
@@ -381,7 +381,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
                 required
                 value={smtpUser}
                 onChange={(e) => setSmtpUser(e.target.value)}
-                placeholder="e.g. acses.team@gmail.com"
+                placeholder="e.g. sender@example.com"
                 className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
               />
             </div>
@@ -463,7 +463,7 @@ export const Settings: React.FC<SettingsProps> = ({ showToast }) => {
                   required
                   value={testName}
                   onChange={(e) => setTestName(e.target.value)}
-                  placeholder="e.g. Jiya Nahar"
+                  placeholder="e.g. Alex Morgan"
                   className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
                 />
               </div>

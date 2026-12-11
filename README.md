@@ -31,7 +31,7 @@ It is event-agnostic and designed to work repeatedly for any event, any certific
 
 ## Google Cloud Console & Gmail API Setup Guide
 
-To use official **Google Gmail API OAuth 2.0** for sending emails from your ACSES Google account without storing passwords:
+To use official **Google Gmail API OAuth 2.0** for sending emails from your Google account without storing passwords:
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com/) and create a new project named **"CertMailer"**.
 2. Navigate to **APIs & Services &rarr; Library**, search for **Gmail API**, and click **Enable**.
@@ -42,7 +42,7 @@ To use official **Google Gmail API OAuth 2.0** for sending emails from your ACSE
      - `https://www.googleapis.com/auth/gmail.send`
      - `https://www.googleapis.com/auth/userinfo.email`
      - `https://www.googleapis.com/auth/userinfo.profile`
-   - Save and complete the consent setup. Add your ACSES email as a Test User if in Testing mode.
+   - Save and complete the consent setup. Add your sender email as a Test User if in Testing mode.
 4. Go to **APIs & Services &rarr; Credentials** &rarr; **Create Credentials** &rarr; **OAuth client ID**:
    - Application type: **Web application**
    - Authorized redirect URIs: `http://localhost:4000/api/settings/google/callback`
@@ -53,8 +53,8 @@ To use official **Google Gmail API OAuth 2.0** for sending emails from your ACSE
    GOOGLE_CLIENT_SECRET=your_client_secret_here
    GOOGLE_REDIRECT_URI=http://localhost:4000/api/settings/google/callback
    ```
-6. Start CertMailer (`npm run dev`), log in as Admin, navigate to **Settings**, and click **Connect ACSES Gmail Account**.
-7. Log in with your ACSES Google account and approve the Gmail sending permission.
+6. Start CertMailer (`npm run dev`), log in as Admin, navigate to **Settings**, and click **Connect Google Account**.
+7. Log in with your Google account and approve the Gmail sending permission.
 8. CertMailer will confirm connection and display your connected account email address.
 9. Click **Send Test Email** to dispatch a probe email with a PDF certificate and verify delivery.
 

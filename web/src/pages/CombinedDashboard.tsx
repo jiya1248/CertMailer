@@ -143,7 +143,7 @@ export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
                 <span>{emailAccount.from_email}</span>
               </div>
               <span className="text-[11px] text-slate-400">
-                {emailAccount.from_name || 'ACSES Team'} • {emailAccount.provider === 'gmail_oauth' ? 'Google OAuth2' : 'Gmail SMTP'}
+                {emailAccount.from_name || 'CertMailer Team'} • {emailAccount.provider === 'gmail_oauth' ? 'Google OAuth2' : 'Gmail SMTP'}
               </span>
             </div>
           )}

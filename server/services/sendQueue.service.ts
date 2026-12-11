@@ -125,8 +125,8 @@ export async function sendRecipientJob(batchId: string, recipientId: string, isM
   const emailAccount = (await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
 
   if (!emailAccount) {
-    await markRecipientFailed(recipientId, 'EMAIL_ACCOUNT_NOT_CONNECTED', 'ACSES email account is not connected. Please connect ACSES Gmail in Settings.');
-    await logSendEvent(batchId, recipientId, 'ERROR', `Failed to send to ${recipient?.email}: ACSES email account is not connected`);
+    await markRecipientFailed(recipientId, 'EMAIL_ACCOUNT_NOT_CONNECTED', 'Sender email account is not connected. Please connect Google Gmail or SMTP in Settings.');
+    await logSendEvent(batchId, recipientId, 'ERROR', `Failed to send to ${recipient?.email}: Sender email account is not connected`);
     await emitBatchProgress(batchId);
     return false;
   }
@@ -332,7 +332,7 @@ export async function enqueueBatchSend(batchId: string) {
   if (!emailAccount) {
     throw new AppError(
       'EMAIL_ACCOUNT_NOT_CONNECTED',
-      'ACSES email account is not connected. Please connect ACSES Gmail in Email Settings before sending.',
+      'Sender email account is not connected. Please connect Google Gmail or SMTP in Email Settings before sending.',
       400
     );
   }

@@ -124,7 +124,7 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ showToast, onN
   const [testEmail, setTestEmail] = useState<string>('');
   const [isSendingTest, setIsSendingTest] = useState(false);
   const [testSendResult, setTestSendResult] = useState<string | null>(null);
-  const [senderName, setSenderName] = useState<string>('ACSES Team');
+  const [senderName, setSenderName] = useState<string>('CertMailer Team');
   const [replyTo, setReplyTo] = useState<string>('');
   const [throttleDelay, setThrottleDelay] = useState<number>(100);
 
@@ -625,7 +625,7 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ showToast, onN
                 </span>
               </div>
               <p className="text-[11px] text-slate-600 mt-0.5">
-                Display Name: <strong>{emailAccount.from_name || 'ACSES Team'}</strong> • Quota: <strong className="text-slate-900">{emailAccount.sent_today || 0} / {emailAccount.daily_quota || 450}</strong> sent today ({Math.max(0, (emailAccount.daily_quota || 450) - (emailAccount.sent_today || 0))} remaining)
+                Display Name: <strong>{emailAccount.from_name || 'CertMailer Team'}</strong> • Quota: <strong className="text-slate-900">{emailAccount.sent_today || 0} / {emailAccount.daily_quota || 450}</strong> sent today ({Math.max(0, (emailAccount.daily_quota || 450) - (emailAccount.sent_today || 0))} remaining)
               </p>
             </div>
           </div>
