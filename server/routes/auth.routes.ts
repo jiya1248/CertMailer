@@ -14,10 +14,10 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-router.post('/login', (req, res, next) => {
+router.post('/login', async (req, res, next) => {
   try {
     const body = loginSchema.parse(req.body);
-    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(body.email.toLowerCase()) as any;
+    const user = (await db.prepare('SELECT * FROM users WHERE email = ?').get(body.email.toLowerCase())) as any;
 
     if (!user || !bcrypt.compareSync(body.password, user.password_hash)) {
       throw new AppError('UNAUTHORIZED', 'Invalid email or password', 401);

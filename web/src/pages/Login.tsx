@@ -11,16 +11,20 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, showToast }) => {
   const [email, setEmail] = useState('admin@example.com');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setErrorMessage(null);
     try {
       const res = await authApi.login({ email, password });
       showToast('success', 'Logged in successfully', `Welcome back, ${res.user.name}`);
       onLoginSuccess(res.user);
     } catch (err: any) {
-      showToast('error', 'Login failed', err.message);
+      const msg = err?.message || 'Unable to sign in. Please check your credentials and server status.';
+      setErrorMessage(msg);
+      showToast('error', 'Login failed', msg);
     } finally {
       setLoading(false);
     }
@@ -46,6 +50,11 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, showToast }) => {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+          {errorMessage && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {errorMessage}
+            </div>
+          )}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Admin Email Address

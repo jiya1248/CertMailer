@@ -67,7 +67,7 @@ router.post('/upload-attachments', upload.array('attachments', 10), async (req, 
     const saved: AttachmentItem[] = [];
 
     for (const f of files) {
-      const item = saveUploadedAttachment(f);
+      const item = await saveUploadedAttachment(f);
       saved.push(item);
     }
 
@@ -201,9 +201,9 @@ router.post('/start-campaign', async (req, res) => {
 /**
  * 6. Get campaign status & logs
  */
-router.get('/campaign/:id/status', (req, res) => {
+router.get('/campaign/:id/status', async (req, res) => {
   const campaignId = req.params.id;
-  const state = getCampaignState(campaignId);
+  const state = await getCampaignState(campaignId);
   if (!state) {
     return res.status(404).json({ error: 'Campaign not found' });
   }
@@ -213,8 +213,8 @@ router.get('/campaign/:id/status', (req, res) => {
 /**
  * 7. Control: Pause campaign
  */
-router.post('/campaign/:id/pause', (req, res) => {
-  const ok = pauseCampaign(req.params.id);
+router.post('/campaign/:id/pause', async (req, res) => {
+  const ok = await pauseCampaign(req.params.id);
   return res.json({ success: ok });
 });
 
@@ -229,13 +229,13 @@ router.post('/campaign/:id/resume', async (req, res) => {
     return res.json({ success: true, message: 'Campaign already running' });
   }
 
-  const ok = resumeCampaign(campaignId);
+  const ok = await resumeCampaign(campaignId);
   if (ok) {
     return res.json({ success: true, message: 'Worker resumed' });
   }
 
   // 2. Otherwise relaunch campaign for pending recipients using stored configuration
-  const stored = getStoredCampaign(campaignId);
+  const stored = await getStoredCampaign(campaignId);
   if (!stored) {
     return res.status(404).json({ error: 'Campaign not found' });
   }
@@ -280,16 +280,16 @@ router.post('/campaign/:id/resume', async (req, res) => {
 /**
  * 9. Control: Cancel campaign
  */
-router.post('/campaign/:id/cancel', (req, res) => {
-  const ok = cancelCampaign(req.params.id);
+router.post('/campaign/:id/cancel', async (req, res) => {
+  const ok = await cancelCampaign(req.params.id);
   return res.json({ success: ok });
 });
 
 /**
  * 10. Export campaign results as CSV
  */
-router.get('/campaign/:id/export', (req, res) => {
-  const state = getCampaignState(req.params.id);
+router.get('/campaign/:id/export', async (req, res) => {
+  const state = await getCampaignState(req.params.id);
   if (!state) {
     return res.status(404).send('Campaign not found');
   }
@@ -313,18 +313,18 @@ router.get('/campaign/:id/export', (req, res) => {
 });
 
 /**
- * 11. Persistent Campaign Store (Saved to storage/mailer_campaigns.json)
+ * 11. Persistent Campaign Store
  */
-router.get('/campaigns', (req, res) => {
-  let campaigns = loadStoredCampaigns();
+router.get('/campaigns', async (req, res) => {
+  let campaigns = await loadStoredCampaigns();
   // Auto-clean any typo rows
   campaigns = campaigns.map((c) => sanitizeCampaignRows(c));
   return res.json({ success: true, campaigns });
 });
 
-router.post('/campaigns', (req, res) => {
+router.post('/campaigns', async (req, res) => {
   const { campaign, campaigns } = req.body;
-  let currentList = loadStoredCampaigns();
+  let currentList = await loadStoredCampaigns();
 
   if (Array.isArray(campaigns)) {
     currentList = campaigns.map((c) => sanitizeCampaignRows(c));
@@ -338,15 +338,15 @@ router.post('/campaigns', (req, res) => {
     }
   }
 
-  saveStoredCampaigns(currentList);
+  await saveStoredCampaigns(currentList);
   return res.json({ success: true, campaigns: currentList });
 });
 
-router.delete('/campaigns/:id', (req, res) => {
+router.delete('/campaigns/:id', async (req, res) => {
   const { id } = req.params;
-  let currentList = loadStoredCampaigns();
+  let currentList = await loadStoredCampaigns();
   currentList = currentList.filter((c: any) => c.id !== id);
-  saveStoredCampaigns(currentList);
+  await saveStoredCampaigns(currentList);
   return res.json({ success: true, campaigns: currentList });
 });
 

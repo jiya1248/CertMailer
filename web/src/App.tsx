@@ -118,7 +118,12 @@ export function App() {
   }
 
   if (!user) {
-    return <Login onLoginSuccess={setUser} showToast={showToast} />;
+    return (
+      <>
+        <Login onLoginSuccess={setUser} showToast={showToast} />
+        <ToastContainer toasts={toasts} onDismiss={handleDismissToast} />
+      </>
+    );
   }
 
   // Calculate 10-step stepper state based on real server preconditions

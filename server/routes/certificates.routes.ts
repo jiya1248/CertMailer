@@ -54,7 +54,7 @@ router.post('/batches/:id/certificates/generate', async (req: AuthenticatedReque
 
 router.get('/batches/:id/certificates/status', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const summary = await db.prepare(`
+    const summary = (await db.prepare(`
       SELECT
         COUNT(*) as total,
         SUM(CASE WHEN cert_status = 'GENERATED' THEN 1 ELSE 0 END) as generated,
@@ -62,9 +62,14 @@ router.get('/batches/:id/certificates/status', async (req: AuthenticatedRequest,
         SUM(CASE WHEN cert_status = 'FAILED' THEN 1 ELSE 0 END) as failed
       FROM recipient
       WHERE batch_id = ?
-    `).get(req.params.id);
+    `).get(req.params.id)) as any;
 
-    return res.json(summary);
+    return res.json({
+      total: Number(summary?.total || 0),
+      generated: Number(summary?.generated || 0),
+      pending: Number(summary?.pending || 0),
+      failed: Number(summary?.failed || 0),
+    });
   } catch (err) {
     next(err);
   }
@@ -96,7 +101,7 @@ router.get('/batches/:id/certificates/zip', async (req: AuthenticatedRequest, re
 
 router.post('/batches/:id/certificates/retry', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    await db.prepare('UPDATE recipient SET cert_status = "PENDING" WHERE batch_id = ? AND cert_status = "FAILED"').run(req.params.id);
+    await db.prepare("UPDATE recipient SET cert_status = 'PENDING' WHERE batch_id = ? AND cert_status = 'FAILED'").run(req.params.id);
     const result = await enqueueBatchCertificatesGeneration(req.params.id);
     return res.json({ success: true, count: result.count });
   } catch (err) {

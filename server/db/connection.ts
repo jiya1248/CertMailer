@@ -2,65 +2,319 @@ import fs from 'fs';
 import path from 'path';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import { env, dataDir, storageDir, templatesDir, certificatesDir, previewsDir } from '../config/env';
-
-// Ensure required directories exist
-[dataDir, storageDir, templatesDir, certificatesDir, previewsDir].forEach((dir) => {
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-});
-
-const getDbPath = () => path.join(dataDir, process.env.NODE_ENV === 'test' ? 'test_certmailer.db' : 'certmailer.db');
+import { env, isServerless, dataDir, storageDir, templatesDir, certificatesDir, previewsDir } from '../config/env';
 
 export interface Statement {
   get(...args: any[]): any;
-  all(...args: any[]): any[];
-  run(...args: any[]): { changes: number; lastInsertRowid: number };
+  all(...args: any[]): any;
+  run(...args: any[]): any;
 }
 
 export interface DatabaseAdapter {
-  exec(sql: string): void;
+  exec(sql: string): any;
   pragma(sql: string): any;
   prepare(sql: string): Statement;
   transaction<T extends (...args: any[]) => any>(fn: T): T;
 }
 
+const getPostgresConnectionString = (): string | null => {
+  if (process.env.NODE_ENV === 'test') return null;
+  if (process.env.NETLIFY_DB_URL) return process.env.NETLIFY_DB_URL;
+  if (process.env.NETLIFY_DATABASE_URL) return process.env.NETLIFY_DATABASE_URL;
+  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
+  try {
+    const { getConnectionString } = require('@netlify/database');
+    return getConnectionString();
+  } catch {
+    return null;
+  }
+};
+
+export const isPostgresMode = (): boolean => Boolean(pgPool || getPostgresConnectionString());
+
 let rawDb: any = null;
 let isNativeBetterSqlite3 = false;
+let pgPool: any = null;
+let initPromise: Promise<DatabaseAdapter> | null = null;
+let migrationsPromise: Promise<void> | null = null;
 
-export async function initDb(): Promise<DatabaseAdapter> {
-  if (rawDb) return db;
-  const targetDbPath = getDbPath();
+const getDbPath = () =>
+  path.join(dataDir, process.env.NODE_ENV === 'test' ? 'test_certmailer.db' : 'certmailer.db');
 
-  try {
-    const BetterSqlite3 = require('better-sqlite3');
-    rawDb = new BetterSqlite3(targetDbPath);
-    rawDb.pragma('journal_mode = WAL');
-    rawDb.pragma('foreign_keys = ON');
-    isNativeBetterSqlite3 = true;
-    console.log(`Connected to SQLite via better-sqlite3 native driver (${path.basename(targetDbPath)}).`);
-  } catch (err) {
-    console.log('better-sqlite3 native addon not loaded, utilizing pure SQLite WASM driver...');
-    const initSqlJs = require('sql.js');
-
-    let wasmBinary: Buffer | null = null;
-    try {
-      const wasmPath = require.resolve('sql.js/dist/sql-wasm.wasm');
-      if (fs.existsSync(wasmPath)) {
-        wasmBinary = fs.readFileSync(wasmPath);
-      }
-    } catch { }
-
-    const SQLModule = await initSqlJs({ wasmBinary: wasmBinary || undefined });
-    let dbData: Uint8Array | null = null;
-    if (fs.existsSync(targetDbPath)) {
-      dbData = new Uint8Array(fs.readFileSync(targetDbPath));
+function ensureLocalDirs() {
+  if (pgPool || getPostgresConnectionString()) {
+    return;
+  }
+  [dataDir, storageDir, templatesDir, certificatesDir, previewsDir].forEach((dir) => {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
     }
-    rawDb = dbData ? new SQLModule.Database(dbData) : new SQLModule.Database();
+  });
+}
+
+function translateSqliteToPostgres(sqlText: string, params: any[]): { text: string; values: any[] } {
+  let sql = sqlText;
+
+  // Replace SQLite datetime helpers with UTC YYYY-MM-DD HH24:MI:SS strings matching SQLite format
+  sql = sql.replace(
+    /datetime\(\s*(['"])now\1\s*,\s*(['"])-5 minutes\2\s*\)/gi,
+    `to_char((CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - INTERVAL '5 minutes', 'YYYY-MM-DD HH24:MI:SS')`
+  );
+  sql = sql.replace(
+    /datetime\(\s*(['"])now\1\s*\)/gi,
+    `to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')`
+  );
+
+  // Convert named parameters (:key, @key, $key) when a single plain object argument is passed
+  if (
+    params.length === 1 &&
+    typeof params[0] === 'object' &&
+    params[0] !== null &&
+    !Array.isArray(params[0]) &&
+    !(params[0] instanceof Date) &&
+    !Buffer.isBuffer(params[0])
+  ) {
+    const obj = params[0] as Record<string, any>;
+    const values: any[] = [];
+    const paramIndexMap = new Map<string, number>();
+
+    sql = replaceOutsideQuotes(sql, /[@:$]([a-zA-Z_][a-zA-Z0-9_]*)/g, (match, name) => {
+      if (!(name in obj)) return match;
+      let idx = paramIndexMap.get(name);
+      if (!idx) {
+        const val = obj[name] === undefined ? null : obj[name];
+        values.push(val);
+        idx = values.length;
+        paramIndexMap.set(name, idx);
+      }
+      return `$${idx}`;
+    });
+
+    return { text: sql, values };
   }
 
-  return db;
+  // Convert positional ? placeholders outside string literals to $1, $2, ...
+  let paramIdx = 0;
+  const values = params.map((v) => (v === undefined ? null : v));
+  sql = replaceOutsideQuotes(sql, /\?/g, () => {
+    paramIdx++;
+    return `$${paramIdx}`;
+  });
+
+  return { text: sql, values };
+}
+
+function replaceOutsideQuotes(
+  input: string,
+  pattern: RegExp,
+  replacer: (...args: any[]) => string
+): string {
+  const parts: string[] = [];
+  let i = 0;
+  let segmentStart = 0;
+
+  while (i < input.length) {
+    const ch = input[i];
+    if (ch === "'" || ch === '"') {
+      if (i > segmentStart) {
+        parts.push(input.slice(segmentStart, i).replace(pattern, replacer));
+      }
+      const quote = ch;
+      let j = i + 1;
+      while (j < input.length) {
+        if (input[j] === quote) {
+          if (j + 1 < input.length && input[j + 1] === quote) {
+            j += 2;
+            continue;
+          }
+          j++;
+          break;
+        }
+        j++;
+      }
+      parts.push(input.slice(i, j));
+      i = j;
+      segmentStart = j;
+    } else {
+      i++;
+    }
+  }
+
+  if (segmentStart < input.length) {
+    parts.push(input.slice(segmentStart).replace(pattern, replacer));
+  }
+
+  return parts.join('');
+}
+
+const POSTGRES_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+);
+
+CREATE TABLE IF NOT EXISTS email_account (
+  id TEXT PRIMARY KEY,
+  from_email TEXT NOT NULL,
+  from_name TEXT NOT NULL,
+  reply_to TEXT,
+  provider TEXT NOT NULL DEFAULT 'gmail_oauth',
+  smtp_host TEXT NOT NULL DEFAULT 'smtp.gmail.com',
+  smtp_port INTEGER NOT NULL DEFAULT 465,
+  smtp_secure INTEGER NOT NULL DEFAULT 1,
+  smtp_user TEXT,
+  smtp_password_enc TEXT,
+  access_token_enc TEXT,
+  refresh_token_enc TEXT,
+  token_expiry BIGINT,
+  google_email TEXT,
+  is_verified INTEGER NOT NULL DEFAULT 0,
+  last_verified_at TEXT,
+  daily_quota INTEGER NOT NULL DEFAULT 450,
+  sent_today INTEGER NOT NULL DEFAULT 0,
+  quota_reset_at TEXT,
+  created_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+);
+
+CREATE TABLE IF NOT EXISTS batch (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  event_name TEXT,
+  status TEXT NOT NULL DEFAULT 'DRAFT',
+  email_account_id TEXT REFERENCES email_account(id),
+  template_id TEXT,
+  name_box TEXT,
+  email_subject TEXT DEFAULT '',
+  email_body_text TEXT DEFAULT '',
+  custom_vars TEXT DEFAULT '{}',
+  name_column TEXT,
+  email_column TEXT,
+  test_sent_at TEXT,
+  confirmed_at TEXT,
+  created_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  updated_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+);
+
+CREATE TABLE IF NOT EXISTS template (
+  id TEXT PRIMARY KEY,
+  batch_id TEXT UNIQUE REFERENCES batch(id) ON DELETE CASCADE,
+  original_name TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  storage_path TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  page_index INTEGER NOT NULL DEFAULT 0,
+  page_count INTEGER NOT NULL DEFAULT 1,
+  page_width_pt DOUBLE PRECISION NOT NULL,
+  page_height_pt DOUBLE PRECISION NOT NULL,
+  preview_path TEXT NOT NULL,
+  preview_width_px INTEGER NOT NULL,
+  preview_height_px INTEGER NOT NULL,
+  checksum TEXT NOT NULL,
+  created_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+);
+
+CREATE TABLE IF NOT EXISTS recipient (
+  id TEXT PRIMARY KEY,
+  batch_id TEXT NOT NULL REFERENCES batch(id) ON DELETE CASCADE,
+  row_index INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  email_normalized TEXT NOT NULL,
+  extra_fields TEXT DEFAULT '{}',
+
+  cert_status TEXT NOT NULL DEFAULT 'PENDING',
+  cert_path TEXT,
+  cert_filename TEXT,
+  cert_generated_at TEXT,
+  cert_error TEXT,
+
+  email_status TEXT NOT NULL DEFAULT 'PENDING',
+  email_attempts INTEGER NOT NULL DEFAULT 0,
+  last_email_error TEXT,
+  sent_at TEXT,
+  is_test_send INTEGER NOT NULL DEFAULT 0,
+  skipped INTEGER NOT NULL DEFAULT 0,
+  skip_reason TEXT,
+
+  created_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  updated_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+
+  UNIQUE(batch_id, email_normalized)
+);
+
+CREATE INDEX IF NOT EXISTS idx_recipient_batch_email_status ON recipient(batch_id, email_status);
+CREATE INDEX IF NOT EXISTS idx_recipient_batch_cert_status ON recipient(batch_id, cert_status);
+
+CREATE TABLE IF NOT EXISTS send_log (
+  id TEXT PRIMARY KEY,
+  batch_id TEXT NOT NULL REFERENCES batch(id) ON DELETE CASCADE,
+  recipient_id TEXT REFERENCES recipient(id) ON DELETE CASCADE,
+  action TEXT NOT NULL,
+  level TEXT NOT NULL DEFAULT 'INFO',
+  message TEXT NOT NULL,
+  meta TEXT,
+  created_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+);
+
+CREATE INDEX IF NOT EXISTS idx_send_log_batch ON send_log(batch_id, created_at);
+`;
+
+export async function initDb(): Promise<DatabaseAdapter> {
+  if (pgPool || rawDb) return db;
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    const pgConnStr = getPostgresConnectionString();
+    if (pgConnStr) {
+      const { getDatabase } = require('@netlify/database');
+      const netlifyDb = getDatabase({ connectionString: pgConnStr });
+      pgPool = netlifyDb.pool;
+      console.log('Connected to PostgreSQL via Netlify Database.');
+      return db;
+    }
+
+    ensureLocalDirs();
+    const targetDbPath = getDbPath();
+
+    try {
+      const BetterSqlite3 = require('better-sqlite3');
+      rawDb = new BetterSqlite3(targetDbPath);
+      rawDb.pragma('journal_mode = WAL');
+      rawDb.pragma('foreign_keys = ON');
+      isNativeBetterSqlite3 = true;
+      console.log(`Connected to SQLite via better-sqlite3 native driver (${path.basename(targetDbPath)}).`);
+    } catch (err) {
+      console.log('better-sqlite3 native addon not loaded, utilizing pure SQLite WASM driver...');
+      const initSqlJs = require('sql.js');
+
+      let wasmBinary: Buffer | null = null;
+      try {
+        const wasmPath = require.resolve('sql.js/dist/sql-wasm.wasm');
+        if (fs.existsSync(wasmPath)) {
+          wasmBinary = fs.readFileSync(wasmPath);
+        }
+      } catch {}
+
+      const SQLModule = await initSqlJs({ wasmBinary: wasmBinary || undefined });
+      let dbData: Uint8Array | null = null;
+      if (fs.existsSync(targetDbPath)) {
+        dbData = new Uint8Array(fs.readFileSync(targetDbPath));
+      }
+      rawDb = dbData ? new SQLModule.Database(dbData) : new SQLModule.Database();
+    }
+
+    return db;
+  })();
+
+  try {
+    return await initPromise;
+  } catch (err) {
+    initPromise = null;
+    throw err;
+  }
 }
 
 const persist = () => {
@@ -90,15 +344,15 @@ const bindParams = (sql: string, params: any[]) => {
 
 export const db: DatabaseAdapter = {
   exec(sql: string) {
-    if (!rawDb) throw new Error('Database not initialized. Call await initDb() first.');
-    if (isNativeBetterSqlite3) {
-      rawDb.exec(sql);
-    } else {
-      rawDb.run(sql);
-      persist();
+    if (pgPool) {
+      return pgPool.query(sql);
     }
+    if (!rawDb) throw new Error('Database not initialized. Call await initDb() first.');
+    rawDb.exec(sql);
+    if (!isNativeBetterSqlite3) persist();
   },
   pragma(sql: string) {
+    if (pgPool) return [];
     if (!rawDb) throw new Error('Database not initialized. Call await initDb() first.');
     if (isNativeBetterSqlite3) {
       return rawDb.pragma(sql);
@@ -111,24 +365,34 @@ export const db: DatabaseAdapter = {
     }
   },
   prepare(sql: string): Statement {
-    if (!rawDb) throw new Error('Database not initialized. Call await initDb() first.');
-
-    if (isNativeBetterSqlite3) {
-      const stmt = rawDb.prepare(sql);
+    if (pgPool) {
       return {
-        get(...args: any[]) {
-          return stmt.get(...args);
+        async get(...args: any[]) {
+          const p = args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
+          const { text, values } = translateSqliteToPostgres(sql, p);
+          const result = await pgPool.query(text, values);
+          return result.rows[0];
         },
-        all(...args: any[]) {
-          return stmt.all(...args);
+        async all(...args: any[]) {
+          const p = args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
+          const { text, values } = translateSqliteToPostgres(sql, p);
+          const result = await pgPool.query(text, values);
+          return result.rows;
         },
-        run(...args: any[]) {
-          return stmt.run(...args);
+        async run(...args: any[]) {
+          const p = args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
+          const { text, values } = translateSqliteToPostgres(sql, p);
+          const result = await pgPool.query(text, values);
+          return { changes: result.rowCount ?? 0, lastInsertRowid: 1 };
         },
       };
     }
 
-    // WASM implementation
+    if (!rawDb) throw new Error('Database not initialized. Call await initDb() first.');
+    if (isNativeBetterSqlite3) {
+      return rawDb.prepare(sql);
+    }
+
     return {
       get(...args: any[]) {
         const p = args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
@@ -138,13 +402,10 @@ export const db: DatabaseAdapter = {
           if ((Array.isArray(bound) && bound.length > 0) || (!Array.isArray(bound) && Object.keys(bound).length > 0)) {
             stmt.bind(bound);
           }
-          if (stmt.step()) {
-            const row = stmt.getAsObject();
-            stmt.free();
-            return row;
-          }
+          const hasRow = stmt.step();
+          const row = hasRow ? stmt.getAsObject() : undefined;
           stmt.free();
-          return undefined;
+          return row;
         } catch (e) {
           stmt.free();
           throw e;
@@ -191,6 +452,9 @@ export const db: DatabaseAdapter = {
   },
   transaction<T extends (...args: any[]) => any>(fn: T): T {
     return ((...args: any[]) => {
+      if (pgPool) {
+        return fn(...args);
+      }
       if (!rawDb) throw new Error('Database not initialized. Call await initDb() first.');
       if (isNativeBetterSqlite3) {
         return rawDb.transaction(fn)(...args);
@@ -204,65 +468,104 @@ export const db: DatabaseAdapter = {
       } catch (err) {
         try {
           rawDb.run('ROLLBACK');
-        } catch { }
+        } catch {}
         throw err;
       }
     }) as T;
   },
 };
 
-export function runMigrations() {
-  const migrationsDir = path.join(__dirname, 'migrations');
-  if (fs.existsSync(migrationsDir)) {
-    const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
-    for (const file of files) {
-      const filePath = path.join(migrationsDir, file);
-      const sql = fs.readFileSync(filePath, 'utf-8');
-      db.exec(sql);
-    }
-  }
+export async function runMigrations(): Promise<void> {
+  if (migrationsPromise) return migrationsPromise;
 
-  migrateSchemaColumns();
-  seedAdminUser();
-  runCrashRecovery();
+  migrationsPromise = (async () => {
+    await initDb();
+
+    if (pgPool) {
+      await pgPool.query(POSTGRES_SCHEMA_SQL);
+      await migratePostgresSchemaColumns();
+    } else {
+      const migrationsDir = path.join(__dirname, 'migrations');
+      if (fs.existsSync(migrationsDir)) {
+        const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
+        for (const file of files) {
+          const filePath = path.join(migrationsDir, file);
+          const sql = fs.readFileSync(filePath, 'utf-8');
+          await db.exec(sql);
+        }
+      }
+      await migrateSqliteSchemaColumns();
+    }
+
+    await seedAdminUser();
+    await runCrashRecovery();
+  })();
+
+  try {
+    await migrationsPromise;
+  } catch (err) {
+    migrationsPromise = null;
+    throw err;
+  }
 }
 
-function migrateSchemaColumns() {
+async function migratePostgresSchemaColumns() {
   try {
-    const tableInfo = db.prepare('PRAGMA table_info(email_account)').all() as any[];
+    await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'gmail_oauth'`);
+    await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS access_token_enc TEXT`);
+    await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS refresh_token_enc TEXT`);
+    await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS token_expiry BIGINT`);
+    await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS google_email TEXT`);
+    await pgPool.query(`ALTER TABLE email_account ALTER COLUMN token_expiry TYPE BIGINT`);
+  } catch (err) {
+    console.error('Postgres column migration check error:', err);
+  }
+}
+
+async function migrateSqliteSchemaColumns() {
+  try {
+    const tableInfo = (await db.prepare('PRAGMA table_info(email_account)').all()) as any[];
     const colNames = new Set(tableInfo.map((c) => c.name));
 
-    if (!colNames.has('provider')) db.exec("ALTER TABLE email_account ADD COLUMN provider TEXT NOT NULL DEFAULT 'gmail_oauth'");
-    if (!colNames.has('access_token_enc')) db.exec('ALTER TABLE email_account ADD COLUMN access_token_enc TEXT');
-    if (!colNames.has('refresh_token_enc')) db.exec('ALTER TABLE email_account ADD COLUMN refresh_token_enc TEXT');
-    if (!colNames.has('token_expiry')) db.exec('ALTER TABLE email_account ADD COLUMN token_expiry INTEGER');
-    if (!colNames.has('google_email')) db.exec('ALTER TABLE email_account ADD COLUMN google_email TEXT');
+    if (!colNames.has('provider')) await db.exec("ALTER TABLE email_account ADD COLUMN provider TEXT NOT NULL DEFAULT 'gmail_oauth'");
+    if (!colNames.has('access_token_enc')) await db.exec('ALTER TABLE email_account ADD COLUMN access_token_enc TEXT');
+    if (!colNames.has('refresh_token_enc')) await db.exec('ALTER TABLE email_account ADD COLUMN refresh_token_enc TEXT');
+    if (!colNames.has('token_expiry')) await db.exec('ALTER TABLE email_account ADD COLUMN token_expiry INTEGER');
+    if (!colNames.has('google_email')) await db.exec('ALTER TABLE email_account ADD COLUMN google_email TEXT');
   } catch (err) {
     console.error('Column migration check error:', err);
   }
 }
 
-function seedAdminUser() {
-  const row = db.prepare('SELECT count(*) as c FROM users').get();
-  const count = row ? Number(row.c || row['count(*)'] || 0) : 0;
+async function seedAdminUser() {
+  const row = (await db.prepare('SELECT count(*) as c FROM users').get()) as any;
+  const count = row ? Number(row.c || row['count(*)'] || row.count || 0) : 0;
   if (count === 0) {
     const id = crypto.randomUUID();
     const hash = bcrypt.hashSync(env.ADMIN_PASSWORD, 12);
-    db.prepare(`
+    await db
+      .prepare(
+        `
       INSERT INTO users (id, email, password_hash, name)
       VALUES (?, ?, ?, ?)
-    `).run(id, env.ADMIN_EMAIL.toLowerCase(), hash, env.ADMIN_NAME);
+    `
+      )
+      .run(id, env.ADMIN_EMAIL.toLowerCase(), hash, env.ADMIN_NAME);
     console.log(`Initial admin user seeded: ${env.ADMIN_EMAIL}`);
   }
 }
 
-function runCrashRecovery() {
+async function runCrashRecovery() {
+  if (isServerless) {
+    // Avoid resetting active background worker jobs across stateless cold starts
+    return;
+  }
   const stmt = db.prepare(`
     UPDATE recipient
     SET email_status = 'PENDING', updated_at = datetime('now')
     WHERE email_status = 'SENDING' AND updated_at < datetime('now', '-5 minutes')
   `);
-  const result = stmt.run();
+  const result = await stmt.run();
   if (result && result.changes > 0) {
     console.log(`Crash recovery: reset ${result.changes} stuck recipient send states to PENDING.`);
   }

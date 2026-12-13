@@ -1,9 +1,9 @@
 import nodemailer from 'nodemailer';
-import fs from 'fs';
 import { google } from 'googleapis';
 import { db } from '../db/connection';
 import { decryptPassword } from './crypto.service';
 import { getValidOAuth2Client } from './googleAuth.service';
+import { storageService } from './storage.service';
 import { AppError } from '../lib/errors';
 import { env } from '../config/env';
 
@@ -84,7 +84,7 @@ export async function verifyAndSaveEmailAccount(
   const encryptedPassword = encryptPassword(cleanedPassword);
 
   const accountId = 'default_account';
-  const existing = db.prepare('SELECT * FROM email_account WHERE id = ?').get(accountId) as EmailAccountConfig | undefined;
+  const existing = (await db.prepare('SELECT * FROM email_account WHERE id = ?').get(accountId)) as EmailAccountConfig | undefined;
 
   const tempAccount: EmailAccountConfig = {
     id: accountId,
@@ -122,14 +122,14 @@ export async function verifyAndSaveEmailAccount(
   }
 
   if (existing) {
-    db.prepare(`
+    await db.prepare(`
       UPDATE email_account
       SET provider = 'smtp', from_email = ?, from_name = ?, reply_to = ?, smtp_user = ?,
           smtp_password_enc = ?, is_verified = 1, last_verified_at = datetime('now')
       WHERE id = ?
     `).run(fromEmail, fromName, replyTo || null, smtpUser, encryptedPassword, accountId);
   } else {
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO email_account (
         id, provider, from_email, from_name, reply_to, smtp_host, smtp_port, smtp_secure,
         smtp_user, smtp_password_enc, is_verified, last_verified_at, daily_quota
@@ -155,6 +155,8 @@ export async function sendMailMessage(
   batchId: string,
   recipientId: string
 ) {
+  const certBuffer = await storageService.getObjectBuffer(certPath);
+
   if (account.provider === 'gmail_oauth') {
     const auth = await getValidOAuth2Client(account);
     const gmail = google.gmail({ version: 'v1', auth });
@@ -175,7 +177,7 @@ export async function sendMailMessage(
       attachments: [
         {
           filename: certFilename,
-          path: certPath,
+          content: certBuffer,
           contentType: 'application/pdf',
         },
       ],
@@ -222,7 +224,7 @@ export async function sendMailMessage(
     attachments: [
       {
         filename: certFilename,
-        path: certPath,
+        content: certBuffer,
         contentType: 'application/pdf',
       },
     ],
@@ -246,7 +248,7 @@ export interface GenericMailParams {
 }
 
 export async function sendGenericMailMessage(params: GenericMailParams): Promise<{ messageId: string; response: string }> {
-  const account = db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get() as EmailAccountConfig | undefined;
+  const account = (await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
 
   if (!account) {
     throw new AppError(
@@ -259,6 +261,14 @@ export async function sendGenericMailMessage(params: GenericMailParams): Promise
   const fromName = params.customFromName || account.from_name || 'CertMailer Team';
   const fromEmail = account.from_email;
   const replyTo = params.replyTo || account.reply_to || undefined;
+
+  const resolvedAttachments = await Promise.all(
+    (params.attachments || []).map(async (att) => ({
+      filename: att.filename,
+      content: await storageService.getObjectBuffer(att.path),
+      contentType: att.contentType,
+    }))
+  );
 
   if (account.provider === 'gmail_oauth') {
     const auth = await getValidOAuth2Client(account);
@@ -276,11 +286,7 @@ export async function sendGenericMailMessage(params: GenericMailParams): Promise
       replyTo,
       subject: params.subject,
       text: params.bodyText,
-      attachments: (params.attachments || []).map((att) => ({
-        filename: att.filename,
-        path: att.path,
-        contentType: att.contentType,
-      })),
+      attachments: resolvedAttachments,
       headers: params.headers,
     };
 
@@ -301,7 +307,7 @@ export async function sendGenericMailMessage(params: GenericMailParams): Promise
       });
 
       try {
-        db.prepare('UPDATE email_account SET sent_today = sent_today + 1 WHERE id = ?').run(account.id);
+        await db.prepare('UPDATE email_account SET sent_today = sent_today + 1 WHERE id = ?').run(account.id);
       } catch {}
 
       return {
@@ -326,11 +332,7 @@ export async function sendGenericMailMessage(params: GenericMailParams): Promise
     replyTo,
     subject: params.subject,
     text: params.bodyText,
-    attachments: (params.attachments || []).map((att) => ({
-      filename: att.filename,
-      path: att.path,
-      contentType: att.contentType,
-    })),
+    attachments: resolvedAttachments,
     headers: params.headers,
   };
 
@@ -349,7 +351,7 @@ export async function sendGenericMailMessage(params: GenericMailParams): Promise
   }
 
   try {
-    db.prepare('UPDATE email_account SET sent_today = sent_today + 1 WHERE id = ?').run(account.id);
+    await db.prepare('UPDATE email_account SET sent_today = sent_today + 1 WHERE id = ?').run(account.id);
   } catch {}
 
   return {

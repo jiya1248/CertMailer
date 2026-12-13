@@ -1,13 +1,18 @@
+import { connectLambda } from '@netlify/blobs';
 import { initDb, runMigrations } from '../../server/db/connection';
-import { processBatchChunk } from '../../server/services/sendQueue.service';
+import { processBatchChunk, processCertificateGenerationChunk } from '../../server/services/sendQueue.service';
 
 export const handler = async (event: any) => {
   try {
+    if (event && event.blobs) {
+      connectLambda(event);
+    }
     await initDb();
     await runMigrations();
 
     const body = event.body ? JSON.parse(event.body) : {};
     const batchId = body.batchId || event.queryStringParameters?.batchId;
+    const mode = body.mode || 'send';
 
     if (!batchId) {
       return {
@@ -16,16 +21,38 @@ export const handler = async (event: any) => {
       };
     }
 
-    // Process chunk of 25 recipients
+    const siteUrl = process.env.URL || process.env.DEPLOY_PRIME_URL;
+
+    if (mode === 'generate') {
+      const result = await processCertificateGenerationChunk(batchId, 25);
+
+      if (!result.done && siteUrl) {
+        try {
+          await fetch(`${siteUrl}/.netlify/functions/batch-processor-background`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ batchId, mode: 'generate' }),
+          });
+        } catch (err) {
+          console.error('Failed to trigger next certificate generation chunk:', err);
+        }
+      }
+
+      return {
+        statusCode: 200,
+        body: JSON.stringify({ success: true, mode, ...result }),
+      };
+    }
+
+    // Default: process email send chunk of 25 recipients
     const result = await processBatchChunk(batchId, 25);
 
-    // If chunk completed but batch still has remaining recipients, self-invoke next chunk background function
-    if (!result.done && result.status === 'SENDING' && process.env.URL) {
+    if (!result.done && result.status === 'SENDING' && siteUrl) {
       try {
-        await fetch(`${process.env.URL}/.netlify/functions/batch-processor-background`, {
+        await fetch(`${siteUrl}/.netlify/functions/batch-processor-background`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ batchId }),
+          body: JSON.stringify({ batchId, mode: 'send' }),
         });
       } catch (err) {
         console.error('Failed to trigger next chunk background invocation:', err);
@@ -34,7 +61,7 @@ export const handler = async (event: any) => {
 
     return {
       statusCode: 200,
-      body: JSON.stringify({ success: true, ...result }),
+      body: JSON.stringify({ success: true, mode, ...result }),
     };
   } catch (err: any) {
     console.error('Background batch chunk error:', err);

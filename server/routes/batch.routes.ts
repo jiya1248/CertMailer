@@ -77,13 +77,13 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response, next) => {
     }
 
     if (body.name !== undefined) {
-      await db.prepare('UPDATE batch SET name = ?, updated_at = datetime("now") WHERE id = ?').run(body.name, req.params.id);
+      await db.prepare("UPDATE batch SET name = ?, updated_at = datetime('now') WHERE id = ?").run(body.name, req.params.id);
     }
     if (body.eventName !== undefined) {
-      await db.prepare('UPDATE batch SET event_name = ?, updated_at = datetime("now") WHERE id = ?').run(body.eventName, req.params.id);
+      await db.prepare("UPDATE batch SET event_name = ?, updated_at = datetime('now') WHERE id = ?").run(body.eventName, req.params.id);
     }
     if (body.status !== undefined) {
-      await db.prepare('UPDATE batch SET status = ?, updated_at = datetime("now") WHERE id = ?').run(body.status, req.params.id);
+      await db.prepare("UPDATE batch SET status = ?, updated_at = datetime('now') WHERE id = ?").run(body.status, req.params.id);
     }
 
     const updated = await db.prepare('SELECT * FROM batch WHERE id = ?').get(req.params.id);

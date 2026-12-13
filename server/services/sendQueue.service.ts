@@ -3,7 +3,7 @@ import path from 'path';
 import pLimit from 'p-limit';
 import { EventEmitter } from 'events';
 import { db } from '../db/connection';
-import { certificatesDir, env } from '../config/env';
+import { env, isServerless } from '../config/env';
 import { sendMailMessage, EmailAccountConfig } from './mailer.service';
 import { interpolateEmailTemplate } from './emailTemplate.service';
 import { AppError } from '../lib/errors';
@@ -23,9 +23,9 @@ export function isBatchPaused(batchId: string): boolean {
 export async function setBatchPaused(batchId: string, paused: boolean) {
   batchPauseFlags.set(batchId, paused);
   if (paused) {
-    await db.prepare('UPDATE batch SET status = "PAUSED", updated_at = datetime("now") WHERE id = ?').run(batchId);
+    await db.prepare("UPDATE batch SET status = 'PAUSED', updated_at = datetime('now') WHERE id = ?").run(batchId);
   } else {
-    await db.prepare('UPDATE batch SET status = "SENDING", updated_at = datetime("now") WHERE id = ?').run(batchId);
+    await db.prepare("UPDATE batch SET status = 'SENDING', updated_at = datetime('now') WHERE id = ?").run(batchId);
   }
   await logSendEvent(batchId, null, 'INFO', paused ? 'Batch sending paused by operator' : 'Batch sending resumed by operator');
   await emitBatchProgress(batchId);
@@ -133,8 +133,8 @@ export async function sendRecipientJob(batchId: string, recipientId: string, isM
 
   // Verify daily quota
   if (emailAccount.daily_quota && emailAccount.sent_today >= emailAccount.daily_quota) {
-    await db.prepare('UPDATE batch SET status = "QUOTA_EXCEEDED", updated_at = datetime("now") WHERE id = ?').run(batchId);
-    await db.prepare('UPDATE recipient SET email_status = "PENDING" WHERE id = ?').run(recipientId);
+    await db.prepare("UPDATE batch SET status = 'QUOTA_EXCEEDED', updated_at = datetime('now') WHERE id = ?").run(batchId);
+    await db.prepare("UPDATE recipient SET email_status = 'PENDING' WHERE id = ?").run(recipientId);
     await logSendEvent(batchId, recipientId, 'WARN', `Daily sending quota of ${emailAccount.daily_quota} reached for ${emailAccount.from_email}. Batch paused.`);
     await emitBatchProgress(batchId);
     return false;
@@ -256,12 +256,12 @@ export async function processBatchChunk(batchId: string, chunkSize = 25): Promis
 
   const emailAccount = (await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
   if (!emailAccount) {
-    await db.prepare('UPDATE batch SET status = "PAUSED", updated_at = datetime("now") WHERE id = ?').run(batchId);
+    await db.prepare("UPDATE batch SET status = 'PAUSED', updated_at = datetime('now') WHERE id = ?").run(batchId);
     return { done: false, processedCount: 0, status: 'NO_EMAIL_ACCOUNT' };
   }
 
   if (emailAccount.daily_quota && emailAccount.sent_today >= emailAccount.daily_quota) {
-    await db.prepare('UPDATE batch SET status = "QUOTA_EXCEEDED", updated_at = datetime("now") WHERE id = ?').run(batchId);
+    await db.prepare("UPDATE batch SET status = 'QUOTA_EXCEEDED', updated_at = datetime('now') WHERE id = ?").run(batchId);
     return { done: false, processedCount: 0, status: 'QUOTA_EXCEEDED' };
   }
 
@@ -291,12 +291,12 @@ export async function processBatchChunk(batchId: string, chunkSize = 25): Promis
       return { done: false, processedCount: recovered, status: 'SENDING' };
     }
 
-    await db.prepare('UPDATE batch SET status = "COMPLETED", updated_at = datetime("now") WHERE id = ?').run(batchId);
+    await db.prepare("UPDATE batch SET status = 'COMPLETED', updated_at = datetime('now') WHERE id = ?").run(batchId);
     await emitBatchProgress(batchId);
     return { done: true, processedCount: 0, status: 'COMPLETED' };
   }
 
-  await db.prepare('UPDATE batch SET status = "SENDING", updated_at = datetime("now") WHERE id = ?').run(batchId);
+  await db.prepare("UPDATE batch SET status = 'SENDING', updated_at = datetime('now') WHERE id = ?").run(batchId);
 
   let processed = 0;
   for (const { id } of recipients) {
@@ -315,7 +315,7 @@ export async function processBatchChunk(batchId: string, chunkSize = 25): Promis
   const isDone = pendingCount === 0;
 
   if (isDone) {
-    await db.prepare('UPDATE batch SET status = "COMPLETED", updated_at = datetime("now") WHERE id = ?').run(batchId);
+    await db.prepare("UPDATE batch SET status = 'COMPLETED', updated_at = datetime('now') WHERE id = ?").run(batchId);
   }
 
   await emitBatchProgress(batchId);
@@ -354,10 +354,19 @@ export async function enqueueBatchSend(batchId: string) {
     WHERE batch_id = ? AND email_status IN ('PENDING', 'FAILED') AND cert_status = 'GENERATED' AND skipped = 0
   `).all(batchId)) as { id: string }[];
 
-  await db.prepare('UPDATE batch SET status = "SENDING", updated_at = datetime("now") WHERE id = ?').run(batchId);
+  await db.prepare("UPDATE batch SET status = 'SENDING', updated_at = datetime('now') WHERE id = ?").run(batchId);
 
-  // Trigger background chunk runner asynchronously
-  runChunkLoop(batchId).catch(console.error);
+  const siteUrl = process.env.URL || process.env.DEPLOY_PRIME_URL;
+  if (isServerless && siteUrl) {
+    await fetch(`${siteUrl}/.netlify/functions/batch-processor-background`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ batchId, mode: 'send' }),
+    }).catch((err) => console.error('Failed to trigger Netlify background send:', err));
+  } else {
+    // Trigger background chunk runner asynchronously
+    runChunkLoop(batchId).catch(console.error);
+  }
 
   return { enqueuedCount: recipients.length };
 }
@@ -374,6 +383,53 @@ async function runChunkLoop(batchId: string) {
   }
 }
 
+export async function processCertificateGenerationChunk(
+  batchId: string,
+  chunkSize = 25
+): Promise<{ done: boolean; processedCount: number }> {
+  const { generateAndSaveRecipientCertificate } = require('./certificate.service');
+  const recipients = (await db
+    .prepare(
+      `
+    SELECT id FROM recipient
+    WHERE batch_id = ? AND cert_status IN ('PENDING', 'FAILED')
+    ORDER BY row_index ASC
+    LIMIT ?
+  `
+    )
+    .all(batchId, chunkSize)) as { id: string }[];
+
+  if (recipients.length === 0) {
+    return { done: true, processedCount: 0 };
+  }
+
+  let processed = 0;
+  for (const { id } of recipients) {
+    try {
+      await generateAndSaveRecipientCertificate(batchId, id);
+      processed++;
+    } catch {
+      // Handled in service
+    } finally {
+      await emitBatchProgress(batchId);
+    }
+  }
+
+  const remaining = (await db
+    .prepare(
+      `
+    SELECT COUNT(*) as count FROM recipient
+    WHERE batch_id = ? AND cert_status IN ('PENDING', 'FAILED')
+  `
+    )
+    .get(batchId)) as any;
+
+  return {
+    done: Number(remaining?.count || 0) === 0,
+    processedCount: processed,
+  };
+}
+
 /**
  * Batch certificate generation queue
  */
@@ -385,7 +441,17 @@ export async function enqueueBatchCertificatesGeneration(batchId: string) {
     ORDER BY row_index ASC
   `).all(batchId)) as { id: string }[];
 
-  // Run generation asynchronously
+  const siteUrl = process.env.URL || process.env.DEPLOY_PRIME_URL;
+  if (isServerless && siteUrl) {
+    await fetch(`${siteUrl}/.netlify/functions/batch-processor-background`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ batchId, mode: 'generate' }),
+    }).catch((err) => console.error('Failed to trigger Netlify background certificate generation:', err));
+    return { count: recipients.length };
+  }
+
+  // Run generation asynchronously locally
   (async () => {
     for (const { id } of recipients) {
       try {

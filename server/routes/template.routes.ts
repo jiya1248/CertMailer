@@ -1,11 +1,11 @@
 import { Router, Response } from 'express';
 import fs from 'fs';
-import path from 'path';
 import { db } from '../db/connection';
 import { requireAuth, AuthenticatedRequest } from '../middleware/auth';
 import { uploadTemplate } from '../middleware/upload';
 import { processAndSaveTemplate } from '../services/template.service';
 import { getFontFilePath } from '../services/certificate.service';
+import { storageService } from '../services/storage.service';
 import { AppError } from '../lib/errors';
 
 const router = Router();
@@ -31,7 +31,7 @@ router.get('/fonts/:id/file', (req, res) => {
     return res.status(404).send('Font file not found');
   }
   res.setHeader('Content-Type', 'font/ttf');
-  return res.sendFile(fontPath);
+  return res.send(fs.readFileSync(fontPath));
 });
 
 router.use(requireAuth);
@@ -42,7 +42,7 @@ router.post('/batches/:id/template', uploadTemplate.single('file'), async (req: 
       throw new AppError('TEMPLATE_INVALID', 'No template file provided in request', 400);
     }
     const batchId = req.params.id;
-    const batch = db.prepare('SELECT id FROM batch WHERE id = ?').get(batchId);
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ?').get(batchId);
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
@@ -65,14 +65,15 @@ router.post('/batches/:id/template', uploadTemplate.single('file'), async (req: 
   }
 });
 
-router.get('/batches/:id/template/preview.png', (req: AuthenticatedRequest, res: Response, next) => {
+router.get('/batches/:id/template/preview.png', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const template = db.prepare('SELECT preview_path FROM template WHERE batch_id = ?').get(req.params.id) as any;
-    if (!template || !fs.existsSync(template.preview_path)) {
+    const template = (await db.prepare('SELECT preview_path FROM template WHERE batch_id = ?').get(req.params.id)) as any;
+    if (!template || !(await storageService.exists(template.preview_path))) {
       throw new AppError('NOT_FOUND', 'Template preview not found', 404);
     }
+    const buffer = await storageService.getObjectBuffer(template.preview_path);
     res.setHeader('Content-Type', 'image/png');
-    return res.sendFile(path.resolve(template.preview_path));
+    return res.send(buffer);
   } catch (err) {
     next(err);
   }
@@ -81,38 +82,37 @@ router.get('/batches/:id/template/preview.png', (req: AuthenticatedRequest, res:
 router.patch('/batches/:id/template', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const pageIndex = Number(req.body.pageIndex || 0);
-    const template = db.prepare('SELECT * FROM template WHERE batch_id = ?').get(req.params.id) as any;
+    const template = (await db.prepare('SELECT * FROM template WHERE batch_id = ?').get(req.params.id)) as any;
     if (!template) {
       throw new AppError('NOT_FOUND', 'Template not found', 404);
     }
 
-    db.prepare('UPDATE template SET page_index = ? WHERE batch_id = ?').run(pageIndex, req.params.id);
-
-    // Re-render preview for chosen page if PDF
     if (template.kind === 'PDF') {
-      await processAndSaveTemplate(req.params.id, template.storage_path, template.original_name, template.mime_type);
+      await processAndSaveTemplate(req.params.id, template.storage_path, template.original_name, template.mime_type, pageIndex);
+    } else {
+      await db.prepare('UPDATE template SET page_index = ? WHERE batch_id = ?').run(pageIndex, req.params.id);
     }
 
-    const updated = db.prepare('SELECT * FROM template WHERE batch_id = ?').get(req.params.id);
+    const updated = await db.prepare('SELECT * FROM template WHERE batch_id = ?').get(req.params.id);
     return res.json(updated);
   } catch (err) {
     next(err);
   }
 });
 
-router.delete('/batches/:id/template', (req: AuthenticatedRequest, res: Response, next) => {
+router.delete('/batches/:id/template', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    db.prepare('DELETE FROM template WHERE batch_id = ?').run(req.params.id);
-    db.prepare('UPDATE batch SET template_id = NULL, name_box = NULL WHERE id = ?').run(req.params.id);
+    await db.prepare('DELETE FROM template WHERE batch_id = ?').run(req.params.id);
+    await db.prepare('UPDATE batch SET template_id = NULL, name_box = NULL WHERE id = ?').run(req.params.id);
     return res.json({ success: true, message: 'Template removed' });
   } catch (err) {
     next(err);
   }
 });
 
-router.put('/batches/:id/name-box', (req: AuthenticatedRequest, res: Response, next) => {
+router.put('/batches/:id/name-box', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const batch = db.prepare('SELECT id FROM batch WHERE id = ?').get(req.params.id);
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ?').get(req.params.id);
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
@@ -123,7 +123,7 @@ router.put('/batches/:id/name-box', (req: AuthenticatedRequest, res: Response, n
     }
 
     const nameBoxJson = JSON.stringify(nameBoxConfig);
-    db.prepare('UPDATE batch SET name_box = ?, updated_at = datetime("now") WHERE id = ?').run(nameBoxJson, req.params.id);
+    await db.prepare("UPDATE batch SET name_box = ?, updated_at = datetime('now') WHERE id = ?").run(nameBoxJson, req.params.id);
 
     return res.json({ success: true, nameBox: nameBoxConfig });
   } catch (err) {

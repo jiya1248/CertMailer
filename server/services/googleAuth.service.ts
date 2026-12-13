@@ -55,12 +55,12 @@ export async function handleGoogleOAuthCallback(code: string) {
   const refreshTokenEnc = tokens.refresh_token ? encryptPassword(tokens.refresh_token) : null;
   const tokenExpiry = tokens.expiry_date || Date.now() + 3600 * 1000;
 
-  const existing = db.prepare('SELECT * FROM email_account WHERE id = ?').get(accountId) as any;
+  const existing = (await db.prepare('SELECT * FROM email_account WHERE id = ?').get(accountId)) as any;
 
   if (existing) {
     // If refresh_token was not returned (e.g. re-auth), preserve existing encrypted refresh token
     const finalRefreshTokenEnc = refreshTokenEnc || existing.refresh_token_enc;
-    db.prepare(`
+    await db.prepare(`
       UPDATE email_account
       SET provider = 'gmail_oauth',
           from_email = ?,
@@ -74,7 +74,7 @@ export async function handleGoogleOAuthCallback(code: string) {
       WHERE id = ?
     `).run(email, name, email, accessTokenEnc, finalRefreshTokenEnc, tokenExpiry, accountId);
   } else {
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO email_account (
         id, provider, from_email, from_name, google_email,
         access_token_enc, refresh_token_enc, token_expiry,
@@ -118,7 +118,7 @@ export async function getValidOAuth2Client(account: any) {
       const newAccessTokenEnc = credentials.access_token ? encryptPassword(credentials.access_token) : account.access_token_enc;
       const newExpiry = credentials.expiry_date || Date.now() + 3600 * 1000;
 
-      db.prepare(`
+      await db.prepare(`
         UPDATE email_account
         SET access_token_enc = ?, token_expiry = ?
         WHERE id = ?

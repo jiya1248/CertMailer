@@ -1,8 +1,16 @@
 import dotenv from 'dotenv';
+import os from 'os';
 import path from 'path';
 import { z } from 'zod';
 
 dotenv.config();
+
+export const isServerless = Boolean(
+  process.env.AWS_LAMBDA_FUNCTION_NAME ||
+    process.env.LAMBDA_TASK_ROOT ||
+    process.env.NETLIFY ||
+    process.env.NETLIFY_DEV
+);
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -34,8 +42,15 @@ if (!parsedEnv.success) {
 
 export const env = parsedEnv.data;
 
-export const dataDir = path.resolve(env.DATA_DIR);
-export const storageDir = path.resolve(env.STORAGE_DIR);
+const defaultBaseDir = isServerless ? path.join(os.tmpdir(), 'certmailer') : process.cwd();
+export const dataDir =
+  isServerless && env.DATA_DIR === './data'
+    ? path.join(defaultBaseDir, 'data')
+    : path.resolve(env.DATA_DIR);
+export const storageDir =
+  isServerless && env.STORAGE_DIR === './storage'
+    ? path.join(defaultBaseDir, 'storage')
+    : path.resolve(env.STORAGE_DIR);
 export const templatesDir = path.join(storageDir, 'templates');
 export const certificatesDir = path.join(storageDir, 'certificates');
 export const previewsDir = path.join(storageDir, 'previews');

@@ -4,7 +4,7 @@ import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb } from 'pdf-lib';
 import sharp from 'sharp';
 import { db } from '../db/connection';
-import { certificatesDir, previewsDir } from '../config/env';
+import { storageService } from './storage.service';
 import { sanitizeFilename } from '../lib/sanitizeFilename';
 import { AppError } from '../lib/errors';
 
@@ -30,25 +30,32 @@ export interface NameBoxConfig {
 }
 
 const fontMap: Record<string, string> = {
-  'roboto': 'Roboto-Regular.ttf',
+  roboto: 'Roboto-Regular.ttf',
   'open-sans': 'OpenSans-Regular.ttf',
-  'montserrat': 'Montserrat-Regular.ttf',
+  montserrat: 'Montserrat-Regular.ttf',
   'playfair-display': 'PlayfairDisplay-Regular.ttf',
   'great-vibes': 'GreatVibes-Regular.ttf',
-  'lato': 'Lato-Regular.ttf',
+  lato: 'Lato-Regular.ttf',
   'eb-garamond': 'EBGaramond-Regular.ttf',
-  'cinzel': 'Cinzel-Regular.ttf',
+  cinzel: 'Cinzel-Regular.ttf',
 };
 
 export function getFontFilePath(fontId: string): string {
   const fontFileName = fontMap[fontId] || fontMap['roboto'] || 'Roboto-Regular.ttf';
-  return path.join(__dirname, '../assets/fonts', fontFileName);
+  const primary = path.join(__dirname, '../assets/fonts', fontFileName);
+  if (fs.existsSync(primary)) return primary;
+  // Fallback for bundled serverless paths
+  const cwdPath = path.resolve(process.cwd(), 'server/assets/fonts', fontFileName);
+  return fs.existsSync(cwdPath) ? cwdPath : primary;
 }
 
 function hexToRgb(hex: string) {
   let clean = hex.replace('#', '');
   if (clean.length === 3) {
-    clean = clean.split('').map((c) => c + c).join('');
+    clean = clean
+      .split('')
+      .map((c) => c + c)
+      .join('');
   }
   const num = parseInt(clean, 16) || 0;
   return rgb(((num >> 16) & 255) / 255, ((num >> 8) & 255) / 255, (num & 255) / 255);
@@ -59,12 +66,12 @@ export async function generateSingleCertificatePdf(
   recipientName: string,
   nameBox: NameBoxConfig
 ): Promise<Uint8Array> {
-  const templateRow = db.prepare('SELECT * FROM template WHERE batch_id = ?').get(batchId) as any;
+  const templateRow = (await db.prepare('SELECT * FROM template WHERE batch_id = ?').get(batchId)) as any;
   if (!templateRow) {
     throw new AppError('TEMPLATE_INVALID', 'No template found for this batch', 400);
   }
 
-  const templateBytes = fs.readFileSync(templateRow.storage_path);
+  const templateBytes = await storageService.getObjectBuffer(templateRow.storage_path);
   let pdfDoc: PDFDocument;
   let page: any;
 
@@ -76,9 +83,7 @@ export async function generateSingleCertificatePdf(
     pdfDoc = await PDFDocument.create();
     page = pdfDoc.addPage([templateRow.page_width_pt, templateRow.page_height_pt]);
     const isPng = templateRow.mime_type.includes('png');
-    const embeddedImg = isPng
-      ? await pdfDoc.embedPng(templateBytes)
-      : await pdfDoc.embedJpg(templateBytes);
+    const embeddedImg = isPng ? await pdfDoc.embedPng(templateBytes) : await pdfDoc.embedJpg(templateBytes);
     page.drawImage(embeddedImg, {
       x: 0,
       y: 0,
@@ -89,15 +94,14 @@ export async function generateSingleCertificatePdf(
 
   pdfDoc.registerFontkit(fontkit);
 
-  // Load requested font
   const fontPath = getFontFilePath(nameBox.fontId);
   let font: any;
   if (fs.existsSync(fontPath)) {
     const fontBytes = fs.readFileSync(fontPath);
     font = await pdfDoc.embedFont(fontBytes, { subset: true });
   } else {
-    // Standard fallback font
-    font = await pdfDoc.embedFont(fontMap['roboto'] ? fs.readFileSync(getFontFilePath('roboto')) : fontPath);
+    const fallbackPath = getFontFilePath('roboto');
+    font = await pdfDoc.embedFont(fs.readFileSync(fallbackPath));
   }
 
   const pageWidthPt = page.getWidth();
@@ -167,36 +171,36 @@ export async function generateAndSaveRecipientCertificate(
   batchId: string,
   recipientId: string
 ): Promise<{ certPath: string; certFilename: string }> {
-  const recipient = db.prepare('SELECT * FROM recipient WHERE id = ? AND batch_id = ?').get(recipientId, batchId) as any;
+  const recipient = (await db
+    .prepare('SELECT * FROM recipient WHERE id = ? AND batch_id = ?')
+    .get(recipientId, batchId)) as any;
   if (!recipient) {
     throw new AppError('NOT_FOUND', `Recipient ${recipientId} not found`, 404);
   }
 
-  const batch = db.prepare('SELECT name_box FROM batch WHERE id = ?').get(batchId) as any;
+  const batch = (await db.prepare('SELECT name_box FROM batch WHERE id = ?').get(batchId)) as any;
   if (!batch || !batch.name_box) {
     throw new AppError('NO_NAME_BOX', 'Name position box has not been configured yet', 400);
   }
 
   const nameBox: NameBoxConfig = JSON.parse(batch.name_box);
 
-  // Update status to GENERATING
-  db.prepare('UPDATE recipient SET cert_status = "GENERATING", updated_at = datetime("now") WHERE id = ?').run(recipientId);
+  await db.prepare("UPDATE recipient SET cert_status = 'GENERATING', updated_at = datetime('now') WHERE id = ?").run(recipientId);
 
   try {
     const pdfBytes = await generateSingleCertificatePdf(batchId, recipient.name, nameBox);
-
-    const batchCertDir = path.join(certificatesDir, batchId);
-    if (!fs.existsSync(batchCertDir)) {
-      fs.mkdirSync(batchCertDir, { recursive: true });
-    }
-
-    const certPath = path.join(batchCertDir, `${recipientId}.pdf`);
-    fs.writeFileSync(certPath, pdfBytes);
+    const certPath = await storageService.putObject(
+      `certificates/${batchId}/${recipientId}.pdf`,
+      Buffer.from(pdfBytes),
+      'application/pdf'
+    );
 
     const safeName = sanitizeFilename(recipient.name, recipient.row_index);
     const certFilename = `${safeName}.pdf`;
 
-    db.prepare(`
+    await db
+      .prepare(
+        `
       UPDATE recipient
       SET cert_status = 'GENERATED',
           cert_path = ?,
@@ -205,26 +209,29 @@ export async function generateAndSaveRecipientCertificate(
           cert_error = NULL,
           updated_at = datetime('now')
       WHERE id = ?
-    `).run(certPath, certFilename, recipientId);
+    `
+      )
+      .run(certPath, certFilename, recipientId);
 
     return { certPath, certFilename };
   } catch (err: any) {
-    db.prepare(`
+    await db
+      .prepare(
+        `
       UPDATE recipient
       SET cert_status = 'FAILED',
           cert_error = ?,
           updated_at = datetime('now')
       WHERE id = ?
-    `).run(err.message, recipientId);
+    `
+      )
+      .run(err.message, recipientId);
     throw new AppError('CERT_RENDER_FAILED', `Failed to generate certificate for ${recipient.name}: ${err.message}`, 500);
   }
 }
 
-export async function generateSinglePreviewPng(
-  batchId: string,
-  sampleName: string
-): Promise<Buffer> {
-  const batch = db.prepare('SELECT name_box FROM batch WHERE id = ?').get(batchId) as any;
+export async function generateSinglePreviewPng(batchId: string, sampleName: string): Promise<Buffer> {
+  const batch = (await db.prepare('SELECT name_box FROM batch WHERE id = ?').get(batchId)) as any;
   if (!batch || !batch.name_box) {
     throw new AppError('NO_NAME_BOX', 'Name box not configured', 400);
   }
@@ -235,14 +242,12 @@ export async function generateSinglePreviewPng(
   const page = pdfDoc.getPage(0);
   const { width, height } = page.getSize();
 
-  // Create standard preview PNG from rendered PDF
   const previewWidth = 1200;
   const previewHeight = Math.round((1200 * height) / width);
 
-  // Sharp rendering SVG overlay onto template preview image
-  const template = db.prepare('SELECT preview_path FROM template WHERE batch_id = ?').get(batchId) as any;
-  if (template && fs.existsSync(template.preview_path)) {
-    // Generate text raster overlay
+  const template = (await db.prepare('SELECT preview_path FROM template WHERE batch_id = ?').get(batchId)) as any;
+  if (template && (await storageService.exists(template.preview_path))) {
+    const previewBuffer = await storageService.getObjectBuffer(template.preview_path);
     const svgOverlay = `<svg width="${previewWidth}" height="${previewHeight}" xmlns="http://www.w3.org/2000/svg">
       <style>
         .name {
@@ -262,14 +267,13 @@ export async function generateSinglePreviewPng(
       >${nameBox.uppercase ? sampleName.toUpperCase() : sampleName}</text>
     </svg>`;
 
-    return await sharp(template.preview_path)
+    return await sharp(previewBuffer)
       .resize(previewWidth, previewHeight)
       .composite([{ input: Buffer.from(svgOverlay), top: 0, left: 0 }])
       .png()
       .toBuffer();
   }
 
-  // Fallback PNG
   return await sharp({
     create: { width: previewWidth, height: previewHeight, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } },
   })

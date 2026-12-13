@@ -13,7 +13,7 @@ import {
 } from '../services/sendQueue.service';
 import { sendMailMessage, EmailAccountConfig } from '../services/mailer.service';
 import { interpolateEmailTemplate } from '../services/emailTemplate.service';
-import { certificatesDir } from '../config/env';
+import { storageService } from '../services/storage.service';
 import { AppError } from '../lib/errors';
 
 const router = Router();
@@ -52,7 +52,7 @@ router.post('/batches/:id/send/test', async (req: AuthenticatedRequest, res: Res
 
     // Ensure recipient sample certificate exists
     let certPath = recipient.cert_path;
-    if (!certPath || !fs.existsSync(certPath)) {
+    if (!certPath || !(await storageService.exists(certPath))) {
       const { generateSingleCertificatePdf } = require('../services/certificate.service');
       if (!batch.name_box) {
         throw new AppError('NO_NAME_BOX', 'Please configure name position first', 400);
@@ -60,10 +60,11 @@ router.post('/batches/:id/send/test', async (req: AuthenticatedRequest, res: Res
       const nameBox = JSON.parse(batch.name_box);
       const pdfBytes = await generateSingleCertificatePdf(batchId, recipient.name, nameBox);
 
-      const batchCertDir = path.join(certificatesDir, batchId);
-      if (!fs.existsSync(batchCertDir)) fs.mkdirSync(batchCertDir, { recursive: true });
-      certPath = path.join(batchCertDir, `test_sample.pdf`);
-      fs.writeFileSync(certPath, pdfBytes);
+      certPath = await storageService.putObject(
+        `certificates/${batchId}/test_sample.pdf`,
+        Buffer.from(pdfBytes),
+        'application/pdf'
+      );
     }
 
     const extraFields = recipient.extra_fields ? JSON.parse(recipient.extra_fields) : {};
@@ -99,7 +100,7 @@ router.post('/batches/:id/send/test', async (req: AuthenticatedRequest, res: Res
     );
 
     // Record test send timestamp without mutating recipient email_status (§9 Rule 9)
-    await db.prepare('UPDATE batch SET test_sent_at = datetime("now"), updated_at = datetime("now") WHERE id = ?').run(batchId);
+    await db.prepare("UPDATE batch SET test_sent_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(batchId);
     await logSendEvent(batchId, recipient.id, 'INFO', `Test email sent to ${targetEmail}`);
 
     return res.json({ success: true, message: `Test email sent to ${targetEmail}` });
@@ -115,7 +116,7 @@ router.post('/batches/:id/send/confirm', async (req: AuthenticatedRequest, res: 
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
 
-    await db.prepare('UPDATE batch SET confirmed_at = datetime("now"), updated_at = datetime("now") WHERE id = ?').run(req.params.id);
+    await db.prepare("UPDATE batch SET confirmed_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(req.params.id);
     await logSendEvent(req.params.id, null, 'INFO', 'Operator confirmed test email verification checklist');
 
     return res.json({ success: true, message: 'Batch send checklist confirmed by operator' });
@@ -153,7 +154,7 @@ router.post('/batches/:id/send/resume', async (req: AuthenticatedRequest, res: R
 
 router.post('/batches/:id/send/retry-failed', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    await db.prepare('UPDATE recipient SET email_status = "PENDING", email_attempts = 0, last_email_error = NULL WHERE batch_id = ? AND email_status = "FAILED"').run(req.params.id);
+    await db.prepare("UPDATE recipient SET email_status = 'PENDING', email_attempts = 0, last_email_error = NULL WHERE batch_id = ? AND email_status = 'FAILED'").run(req.params.id);
     const result = await enqueueBatchSend(req.params.id);
     return res.json({ success: true, message: 'Retrying failed emails', enqueuedCount: result.enqueuedCount });
   } catch (err) {

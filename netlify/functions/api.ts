@@ -1,17 +1,16 @@
 import serverless from 'serverless-http';
+import { connectLambda } from '@netlify/blobs';
 import app from '../../server/index';
 import { initDb, runMigrations } from '../../server/db/connection';
-
-let dbInitialized = false;
 
 const handler = serverless(app);
 
 export const handlerWrapper = async (event: any, context: any) => {
-  if (!dbInitialized) {
-    await initDb();
-    await runMigrations();
-    dbInitialized = true;
+  if (event && event.blobs) {
+    connectLambda(event);
   }
+  await initDb();
+  await runMigrations();
   return handler(event, context);
 };
 

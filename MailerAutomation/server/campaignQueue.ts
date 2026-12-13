@@ -53,14 +53,14 @@ export function isCampaignActive(campaignId: string): boolean {
   return Boolean(item && item.state.status === 'running');
 }
 
-export function getCampaignState(campaignId: string): CampaignState | null {
+export async function getCampaignState(campaignId: string): Promise<CampaignState | null> {
   const item = activeCampaigns.get(campaignId);
   if (item) {
     return item.state;
   }
 
   // Fallback to persisted campaign data from storage
-  const stored = getStoredCampaign(campaignId);
+  const stored = await getStoredCampaign(campaignId);
   if (stored && stored.campaignProgress) {
     const progress: CampaignState = {
       ...stored.campaignProgress,
@@ -73,34 +73,34 @@ export function getCampaignState(campaignId: string): CampaignState | null {
   return null;
 }
 
-export function pauseCampaign(campaignId: string): boolean {
+export async function pauseCampaign(campaignId: string): Promise<boolean> {
   const item = activeCampaigns.get(campaignId);
   if (item && item.state.status === 'running') {
     item.pauseRequested = true;
     item.state.status = 'paused';
-    updateStoredCampaign(campaignId, { status: 'PAUSED', campaignProgress: item.state });
+    await updateStoredCampaign(campaignId, { status: 'PAUSED', campaignProgress: item.state });
     return true;
   }
   return false;
 }
 
-export function resumeCampaign(campaignId: string): boolean {
+export async function resumeCampaign(campaignId: string): Promise<boolean> {
   const item = activeCampaigns.get(campaignId);
   if (item && item.state.status === 'paused') {
     item.pauseRequested = false;
     item.state.status = 'running';
-    updateStoredCampaign(campaignId, { status: 'SENDING', campaignProgress: item.state });
+    await updateStoredCampaign(campaignId, { status: 'SENDING', campaignProgress: item.state });
     return true;
   }
   return false;
 }
 
-export function cancelCampaign(campaignId: string): boolean {
+export async function cancelCampaign(campaignId: string): Promise<boolean> {
   const item = activeCampaigns.get(campaignId);
   if (item) {
     item.cancelRequested = true;
     item.state.status = 'cancelled';
-    updateStoredCampaign(campaignId, { status: 'FAILED', campaignProgress: item.state });
+    await updateStoredCampaign(campaignId, { status: 'FAILED', campaignProgress: item.state });
     return true;
   }
   return false;
@@ -164,7 +164,7 @@ export async function launchCampaign(params: {
   }));
 
   // Check if there is an existing campaign state to resume
-  const stored = getStoredCampaign(campaignId);
+  const stored = await getStoredCampaign(campaignId);
   const existingLogs: LogEntry[] = (stored?.campaignProgress?.logs || []).map((l: any) => ({
     ...l,
     recipientEmail: normalizeEmail(l.recipientEmail),
@@ -201,8 +201,8 @@ export async function launchCampaign(params: {
   const campaignControl = { state, pauseRequested: false, cancelRequested: false };
   activeCampaigns.set(campaignId, campaignControl);
 
-  // Immediately persist initial running state to disk
-  updateStoredCampaign(campaignId, {
+  // Immediately persist initial running state
+  await updateStoredCampaign(campaignId, {
     status: state.status === 'completed' ? 'COMPLETED' : 'SENDING',
     sentCount: state.sent,
     failedCount: state.failed,
@@ -301,8 +301,8 @@ export async function launchCampaign(params: {
         });
       }
 
-      // Persist progress to disk on EVERY recipient send
-      updateStoredCampaign(campaignId, {
+      // Persist progress on EVERY recipient send
+      await updateStoredCampaign(campaignId, {
         status: 'SENDING',
         sentCount: state.sent,
         failedCount: state.failed,
@@ -322,8 +322,8 @@ export async function launchCampaign(params: {
     }
     state.completedAt = new Date().toISOString();
 
-    // Final disk persistence
-    updateStoredCampaign(campaignId, {
+    // Final persistence
+    await updateStoredCampaign(campaignId, {
       status: state.status === 'cancelled' ? 'FAILED' : 'COMPLETED',
       sentCount: state.sent,
       failedCount: state.failed,
@@ -333,10 +333,10 @@ export async function launchCampaign(params: {
     });
 
     activeCampaigns.delete(campaignId);
-  })().catch((err) => {
+  })().catch(async (err) => {
     state.status = 'failed';
     console.error('Unhandled campaign dispatch error:', err);
-    updateStoredCampaign(campaignId, {
+    await updateStoredCampaign(campaignId, {
       status: 'FAILED',
       sentCount: state.sent,
       failedCount: state.failed,

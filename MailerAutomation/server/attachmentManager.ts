@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { storageService } from '../../server/services/storage.service';
 
 export interface AttachmentItem {
   id: string;
@@ -10,42 +11,35 @@ export interface AttachmentItem {
   mimeType: string;
 }
 
-const ATTACHMENTS_DIR = path.resolve(__dirname, '../../storage/mailer_attachments');
-
-export function ensureAttachmentsDir(): string {
-  if (!fs.existsSync(ATTACHMENTS_DIR)) {
-    fs.mkdirSync(ATTACHMENTS_DIR, { recursive: true });
-  }
-  return ATTACHMENTS_DIR;
-}
-
-export function saveUploadedAttachment(file: Express.Multer.File): AttachmentItem {
-  ensureAttachmentsDir();
+export async function saveUploadedAttachment(file: Express.Multer.File): Promise<AttachmentItem> {
   const id = Math.random().toString(36).substring(2, 10);
   const ext = path.extname(file.originalname);
   const safeFilename = `${Date.now()}_${id}${ext}`;
-  const targetPath = path.join(ATTACHMENTS_DIR, safeFilename);
+  const storageKey = `mailer_attachments/${safeFilename}`;
 
-  fs.copyFileSync(file.path, targetPath);
+  const buffer = fs.readFileSync(file.path);
+  const storedPath = await storageService.putObject(storageKey, buffer, file.mimetype);
+
+  try {
+    fs.unlinkSync(file.path);
+  } catch {}
 
   return {
     id,
     originalName: file.originalname,
     filename: safeFilename,
-    path: targetPath,
+    path: storedPath,
     size: file.size,
     mimeType: file.mimetype,
   };
 }
 
-export function deleteAttachment(filePath: string): boolean {
+export async function deleteAttachment(filePath: string): Promise<boolean> {
   try {
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      return true;
-    }
+    await storageService.deleteObject(filePath);
+    return true;
   } catch (err) {
     console.error('Failed to delete attachment:', err);
+    return false;
   }
-  return false;
 }

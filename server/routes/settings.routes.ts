@@ -1,15 +1,14 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
 import { db } from '../db/connection';
 import { requireAuth, AuthenticatedRequest } from '../middleware/auth';
 import { verifyAndSaveEmailAccount, sendMailMessage, EmailAccountConfig } from '../services/mailer.service';
 import { generateGoogleAuthUrl, handleGoogleOAuthCallback } from '../services/googleAuth.service';
 import { encryptPassword } from '../services/crypto.service';
+import { storageService } from '../services/storage.service';
 import { AppError } from '../lib/errors';
-import { env, storageDir } from '../config/env';
+import { env } from '../config/env';
 
 const router = Router();
 
@@ -56,12 +55,16 @@ router.get('/email-account', async (req: AuthenticatedRequest, res: Response, ne
     const { syncAndResetDailyQuota } = await import('../services/quota.service');
     await syncAndResetDailyQuota();
 
-    const account = db.prepare(`
+    const account = (await db
+      .prepare(
+        `
       SELECT id, provider, from_email, from_name, reply_to, google_email, smtp_host, smtp_port, smtp_secure,
              smtp_user, is_verified, last_verified_at, daily_quota, sent_today, quota_reset_at, created_at
       FROM email_account
       LIMIT 1
-    `).get() as any;
+    `
+      )
+      .get()) as any;
 
     return res.json(account || null);
   } catch (err) {
@@ -78,13 +81,17 @@ router.get('/google/auth-url', (req: AuthenticatedRequest, res: Response, next) 
   }
 });
 
-router.post('/google/disconnect', (req: AuthenticatedRequest, res: Response, next) => {
+router.post('/google/disconnect', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    db.prepare(`
+    await db
+      .prepare(
+        `
       UPDATE email_account
       SET is_verified = 0, access_token_enc = NULL, refresh_token_enc = NULL, token_expiry = NULL
       WHERE id = 'default_account'
-    `).run();
+    `
+      )
+      .run();
 
     return res.json({ success: true, message: 'Google email account disconnected successfully.' });
   } catch (err) {
@@ -96,7 +103,9 @@ router.post('/send-test-email', async (req: AuthenticatedRequest, res: Response,
   try {
     const body = testEmailSchema.parse(req.body);
 
-    const account = db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get() as EmailAccountConfig | undefined;
+    const account = (await db
+      .prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1')
+      .get()) as EmailAccountConfig | undefined;
 
     if (!account) {
       throw new AppError(
@@ -106,16 +115,8 @@ router.post('/send-test-email', async (req: AuthenticatedRequest, res: Response,
       );
     }
 
-    // Create a temporary test certificate PDF for recipientName
-    const testCertDir = path.join(storageDir, 'test_certs');
-    if (!fs.existsSync(testCertDir)) {
-      fs.mkdirSync(testCertDir, { recursive: true });
-    }
-
     const certFilename = `Test_Certificate_${body.recipientName.replace(/\s+/g, '_')}.pdf`;
-    const certPath = path.join(testCertDir, certFilename);
 
-    // Create clean sample A4 Landscape test PDF certificate
     const { PDFDocument, rgb, StandardFonts } = require('pdf-lib');
     const pdfDoc = await PDFDocument.create();
     const page = pdfDoc.addPage([842, 595]); // A4 Landscape
@@ -157,7 +158,11 @@ router.post('/send-test-email', async (req: AuthenticatedRequest, res: Response,
     });
 
     const pdfBytes = await pdfDoc.save();
-    fs.writeFileSync(certPath, pdfBytes);
+    const certPath = await storageService.putObject(
+      `test_certs/${certFilename}`,
+      Buffer.from(pdfBytes),
+      'application/pdf'
+    );
 
     const subject = 'CertMailer Test - Certificate of Participation';
     const bodyText = `Dear ${body.recipientName},\n\nThis is a real test email sent from CertMailer via your connected email account (${account.from_email}).\n\nPlease find your sample certificate attached.\n\nBest regards,\n${account.from_name}`;
@@ -188,39 +193,51 @@ router.post('/send-test-email', async (req: AuthenticatedRequest, res: Response,
   }
 });
 
-router.put('/email-account', (req: AuthenticatedRequest, res: Response, next) => {
+router.put('/email-account', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const body = emailAccountSchema.parse(req.body);
     const accountId = 'default_account';
     const cleanedPassword = body.smtpPassword.trim().replace(/\s+/g, '');
     const encryptedPassword = encryptPassword(cleanedPassword);
 
-    const existing = db.prepare('SELECT id FROM email_account WHERE id = ?').get(accountId);
+    const existing = await db.prepare('SELECT id FROM email_account WHERE id = ?').get(accountId);
 
     if (existing) {
-      db.prepare(`
+      await db
+        .prepare(
+          `
         UPDATE email_account
         SET provider = 'smtp', from_email = ?, from_name = ?, reply_to = ?, smtp_user = ?,
             smtp_password_enc = ?, is_verified = 0
         WHERE id = ?
-      `).run(body.fromEmail, body.fromName, body.replyTo || null, body.smtpUser, encryptedPassword, accountId);
+      `
+        )
+        .run(body.fromEmail, body.fromName, body.replyTo || null, body.smtpUser, encryptedPassword, accountId);
     } else {
-      db.prepare(`
+      await db
+        .prepare(
+          `
         INSERT INTO email_account (
           id, provider, from_email, from_name, reply_to, smtp_host, smtp_port, smtp_secure,
           smtp_user, smtp_password_enc, is_verified, daily_quota
         ) VALUES (
           ?, 'smtp', ?, ?, ?, 'smtp.gmail.com', 465, 1, ?, ?, 0, ?
         )
-      `).run(accountId, body.fromEmail, body.fromName, body.replyTo || null, body.smtpUser, encryptedPassword, env.DEFAULT_DAILY_QUOTA);
+      `
+        )
+        .run(accountId, body.fromEmail, body.fromName, body.replyTo || null, body.smtpUser, encryptedPassword, env.DEFAULT_DAILY_QUOTA);
     }
 
-    const updated = db.prepare(`
+    const updated = await db
+      .prepare(
+        `
       SELECT id, provider, from_email, from_name, reply_to, google_email, smtp_host, smtp_port, smtp_secure,
              smtp_user, is_verified, last_verified_at, daily_quota, sent_today, created_at
       FROM email_account
       WHERE id = ?
-    `).get(accountId);
+    `
+      )
+      .get(accountId);
 
     return res.json(updated);
   } catch (err) {

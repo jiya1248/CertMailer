@@ -1,21 +1,24 @@
-import fs from 'fs';
-import path from 'path';
 import archiver from 'archiver';
 import { Response } from 'express';
 import { db } from '../db/connection';
+import { storageService } from './storage.service';
 import { AppError } from '../lib/errors';
 
-export function streamBatchCertificatesZip(batchId: string, res: Response) {
-  const batch = db.prepare('SELECT name FROM batch WHERE id = ?').get(batchId) as any;
+export async function streamBatchCertificatesZip(batchId: string, res: Response) {
+  const batch = (await db.prepare('SELECT name FROM batch WHERE id = ?').get(batchId)) as any;
   if (!batch) {
     throw new AppError('NOT_FOUND', 'Batch not found', 404);
   }
 
-  const recipients = db.prepare(`
+  const recipients = (await db
+    .prepare(
+      `
     SELECT cert_path, cert_filename, name
     FROM recipient
     WHERE batch_id = ? AND cert_status = 'GENERATED' AND cert_path IS NOT NULL
-  `).all(batchId) as { cert_path: string; cert_filename: string; name: string }[];
+  `
+    )
+    .all(batchId)) as { cert_path: string; cert_filename: string; name: string }[];
 
   if (recipients.length === 0) {
     throw new AppError('NOT_FOUND', 'No generated certificates available to download', 404);
@@ -36,11 +39,14 @@ export function streamBatchCertificatesZip(batchId: string, res: Response) {
 
   archive.pipe(res);
 
-  recipients.forEach((r) => {
-    if (fs.existsSync(r.cert_path)) {
-      archive.file(r.cert_path, { name: r.cert_filename || `${r.name}.pdf` });
+  for (const r of recipients) {
+    try {
+      const certBuffer = await storageService.getObjectBuffer(r.cert_path);
+      archive.append(certBuffer, { name: r.cert_filename || `${r.name}.pdf` });
+    } catch {
+      // Skip missing blob/file gracefully
     }
-  });
+  }
 
-  archive.finalize();
+  await archive.finalize();
 }

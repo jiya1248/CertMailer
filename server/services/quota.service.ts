@@ -1,9 +1,8 @@
-import fs from 'fs';
-import path from 'path';
 import { db } from '../db/connection';
 import { env } from '../config/env';
+import { storageService } from './storage.service';
 
-const CAMPAIGNS_FILE = path.resolve(__dirname, '../../storage/mailer_campaigns.json');
+const CAMPAIGNS_STORAGE_KEY = 'mailer_campaigns.json';
 
 export interface StoredMailerCampaign {
   id: string;
@@ -18,11 +17,11 @@ export interface StoredMailerCampaign {
   lastSentAt?: string;
 }
 
-export function loadStoredMailerCampaigns(): StoredMailerCampaign[] {
+export async function loadStoredMailerCampaigns(): Promise<StoredMailerCampaign[]> {
   try {
-    if (fs.existsSync(CAMPAIGNS_FILE)) {
-      const data = fs.readFileSync(CAMPAIGNS_FILE, 'utf-8');
-      const parsed = JSON.parse(data);
+    if (await storageService.exists(CAMPAIGNS_STORAGE_KEY)) {
+      const buf = await storageService.getObjectBuffer(CAMPAIGNS_STORAGE_KEY);
+      const parsed = JSON.parse(buf.toString('utf-8'));
       if (Array.isArray(parsed)) return parsed;
       if (parsed && Array.isArray(parsed.campaigns)) return parsed.campaigns;
     }
@@ -64,7 +63,7 @@ export async function syncAndResetDailyQuota() {
     const certTodaySent = Number(certTodayRow?.count || 0);
 
     // Count MailerAutomation sends today
-    const mailerCampaigns = loadStoredMailerCampaigns();
+    const mailerCampaigns = await loadStoredMailerCampaigns();
     let mailerTodaySent = 0;
     for (const c of mailerCampaigns) {
       const sentDate = (c.lastSentAt || c.createdAt || '').slice(0, 10);
@@ -133,7 +132,7 @@ export async function getCombinedAnalytics() {
   `).all()) || []) as any[];
 
   // 2. Mailer Automation Campaigns
-  const mailerCampaigns = loadStoredMailerCampaigns();
+  const mailerCampaigns = await loadStoredMailerCampaigns();
 
   let mailerLifetimeSent = 0;
   let mailerLifetimeRecipients = 0;

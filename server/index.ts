@@ -29,11 +29,20 @@ const logger = pino({
 const app = express();
 
 // Async bootstrap
-async function bootstrap() {
-  await initDb();
-  runMigrations();
+let bootstrapPromise: Promise<void> | null = null;
+async function ensureBootstrapped() {
+  if (!bootstrapPromise) {
+    bootstrapPromise = (async () => {
+      await initDb();
+      await runMigrations();
+    })().catch((err) => {
+      bootstrapPromise = null;
+      throw err;
+    });
+  }
+  return bootstrapPromise;
 }
-bootstrap().catch(console.error);
+ensureBootstrapped().catch(console.error);
 
 // Middleware
 app.use(express.json({ limit: '50mb' }));
@@ -54,6 +63,16 @@ app.use(
     },
   })
 );
+
+// Ensure DB & migrations complete before any API request executes
+app.use('/api', async (req, res, next) => {
+  try {
+    await ensureBootstrapped();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Health check
 app.get('/api/health', (req, res) => {

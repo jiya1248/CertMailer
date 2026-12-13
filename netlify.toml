@@ -5,7 +5,7 @@
 
 [functions]
   node_bundler = "esbuild"
-  included_files = ["server/assets/fonts/**"]
+  included_files = ["server/assets/fonts/**", "server/db/migrations/**", "node_modules/sql.js/dist/**"]
 
 [[redirects]]
   from = "/api/*"

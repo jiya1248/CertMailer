@@ -7,21 +7,25 @@ import { AppError } from '../lib/errors';
 const router = Router();
 router.use(requireAuth);
 
-router.put('/batches/:id/email-template', (req: AuthenticatedRequest, res: Response, next) => {
+router.put('/batches/:id/email-template', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const { subject, bodyText, customVars } = req.body;
-    const batch = db.prepare('SELECT id FROM batch WHERE id = ?').get(req.params.id);
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ?').get(req.params.id);
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
 
     const customVarsJson = typeof customVars === 'object' ? JSON.stringify(customVars) : '{}';
 
-    db.prepare(`
+    await db
+      .prepare(
+        `
       UPDATE batch
-      SET email_subject = ?, email_body_text = ?, custom_vars = ?, updated_at = datetime("now")
+      SET email_subject = ?, email_body_text = ?, custom_vars = ?, updated_at = datetime('now')
       WHERE id = ?
-    `).run(subject || '', bodyText || '', customVarsJson, req.params.id);
+    `
+      )
+      .run(subject || '', bodyText || '', customVarsJson, req.params.id);
 
     return res.json({ success: true, subject, bodyText, customVars });
   } catch (err) {
@@ -29,17 +33,17 @@ router.put('/batches/:id/email-template', (req: AuthenticatedRequest, res: Respo
   }
 });
 
-router.post('/batches/:id/email-template/render', (req: AuthenticatedRequest, res: Response, next) => {
+router.post('/batches/:id/email-template/render', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const { recipientId } = req.body;
-    const batch = db.prepare('SELECT * FROM batch WHERE id = ?').get(req.params.id) as any;
+    const batch = (await db.prepare('SELECT * FROM batch WHERE id = ?').get(req.params.id)) as any;
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
 
     let recipient = recipientId
-      ? db.prepare('SELECT * FROM recipient WHERE id = ? AND batch_id = ?').get(recipientId, req.params.id) as any
-      : db.prepare('SELECT * FROM recipient WHERE batch_id = ? ORDER BY row_index ASC LIMIT 1').get(req.params.id) as any;
+      ? ((await db.prepare('SELECT * FROM recipient WHERE id = ? AND batch_id = ?').get(recipientId, req.params.id)) as any)
+      : ((await db.prepare('SELECT * FROM recipient WHERE batch_id = ? ORDER BY row_index ASC LIMIT 1').get(req.params.id)) as any);
 
     if (!recipient) {
       recipient = {

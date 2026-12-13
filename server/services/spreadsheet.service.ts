@@ -3,6 +3,7 @@ import XLSX from 'xlsx';
 import Papa from 'papaparse';
 import crypto from 'crypto';
 import { db } from '../db/connection';
+import { storageService } from './storage.service';
 import { AppError } from '../lib/errors';
 
 export interface RowValidationError {
@@ -37,7 +38,7 @@ export interface SpreadsheetValidationReport {
 // Temporary in-memory upload cache for parsed files prior to commit
 const uploadCache = new Map<string, { filePath: string; sheets: Record<string, any[]> }>();
 
-export function parseSpreadsheetUpload(filePath: string, originalName: string): SpreadsheetParsedData {
+export async function parseSpreadsheetUpload(filePath: string, originalName: string): Promise<SpreadsheetParsedData> {
   const isCsv = originalName.toLowerCase().endsWith('.csv');
   let sheets: Record<string, any[]> = {};
   let sheetNames: string[] = [];
@@ -67,6 +68,13 @@ export function parseSpreadsheetUpload(filePath: string, originalName: string): 
 
   const uploadToken = crypto.randomUUID();
   uploadCache.set(uploadToken, { filePath, sheets });
+  if (storageService.isCloudStorage()) {
+    await storageService.putObject(
+      `uploads/spreadsheet_${uploadToken}.json`,
+      Buffer.from(JSON.stringify({ sheets }), 'utf-8'),
+      'application/json'
+    );
+  }
 
   const firstSheet = sheetNames[0];
   const rows = sheets[firstSheet];
@@ -195,7 +203,20 @@ export async function commitSpreadsheetRecipients(
   emailColumn: string,
   skipInvalid: boolean
 ) {
-  const cached = uploadCache.get(uploadToken);
+  let cached = uploadCache.get(uploadToken);
+  if (!cached && storageService.isCloudStorage()) {
+    try {
+      const key = `uploads/spreadsheet_${uploadToken}.json`;
+      if (await storageService.exists(key)) {
+        const buf = await storageService.getObjectBuffer(key);
+        const parsed = JSON.parse(buf.toString('utf-8'));
+        if (parsed?.sheets) {
+          cached = { filePath: '', sheets: parsed.sheets };
+        }
+      }
+    } catch {}
+  }
+
   if (!cached || !cached.sheets[sheetName]) {
     throw new AppError('SPREADSHEET_PARSE_FAILED', 'Upload session expired or invalid sheet selected', 400);
   }
@@ -211,11 +232,17 @@ export async function commitSpreadsheetRecipients(
   await db.prepare("DELETE FROM recipient WHERE batch_id = ? AND email_status != 'SENT' AND cert_status != 'GENERATED'").run(batchId);
 
   const insertStmt = db.prepare(`
-    INSERT OR REPLACE INTO recipient (
+    INSERT INTO recipient (
       id, batch_id, row_index, name, email, email_normalized, extra_fields
     ) VALUES (
       ?, ?, ?, ?, ?, ?, ?
     )
+    ON CONFLICT (batch_id, email_normalized) DO UPDATE SET
+      row_index = EXCLUDED.row_index,
+      name = EXCLUDED.name,
+      email = EXCLUDED.email,
+      extra_fields = EXCLUDED.extra_fields,
+      updated_at = datetime('now')
   `);
 
   for (const r of validRows) {
@@ -232,7 +259,7 @@ export async function commitSpreadsheetRecipients(
     );
   }
 
-  await db.prepare('UPDATE batch SET name_column = ?, email_column = ?, updated_at = datetime("now") WHERE id = ?').run(
+  await db.prepare("UPDATE batch SET name_column = ?, email_column = ?, updated_at = datetime('now') WHERE id = ?").run(
     nameColumn,
     emailColumn,
     batchId
@@ -240,6 +267,9 @@ export async function commitSpreadsheetRecipients(
 
   // Clean up cache
   uploadCache.delete(uploadToken);
+  if (storageService.isCloudStorage()) {
+    storageService.deleteObject(`uploads/spreadsheet_${uploadToken}.json`).catch(() => {});
+  }
 
   return {
     committedCount: validRows.length,

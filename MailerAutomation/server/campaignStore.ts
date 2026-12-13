@@ -1,14 +1,13 @@
-import fs from 'fs';
-import path from 'path';
 import { normalizeEmail } from './fileParser';
+import { storageService } from '../../server/services/storage.service';
 
-const CAMPAIGNS_FILE = path.resolve(__dirname, '../../storage/mailer_campaigns.json');
+const CAMPAIGNS_STORAGE_KEY = 'mailer_campaigns.json';
 
-export function loadStoredCampaigns(): any[] {
+export async function loadStoredCampaigns(): Promise<any[]> {
   try {
-    if (fs.existsSync(CAMPAIGNS_FILE)) {
-      const data = fs.readFileSync(CAMPAIGNS_FILE, 'utf-8');
-      const list = JSON.parse(data);
+    if (await storageService.exists(CAMPAIGNS_STORAGE_KEY)) {
+      const buf = await storageService.getObjectBuffer(CAMPAIGNS_STORAGE_KEY);
+      const list = JSON.parse(buf.toString('utf-8'));
       if (Array.isArray(list)) return list;
       if (list && Array.isArray(list.campaigns)) return list.campaigns;
     }
@@ -18,25 +17,22 @@ export function loadStoredCampaigns(): any[] {
   return [];
 }
 
-export function saveStoredCampaigns(campaigns: any[]) {
+export async function saveStoredCampaigns(campaigns: any[]): Promise<void> {
   try {
-    const dir = path.dirname(CAMPAIGNS_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    fs.writeFileSync(CAMPAIGNS_FILE, JSON.stringify(campaigns, null, 2), 'utf-8');
+    const payload = Buffer.from(JSON.stringify(campaigns, null, 2), 'utf-8');
+    await storageService.putObject(CAMPAIGNS_STORAGE_KEY, payload, 'application/json');
   } catch (err) {
     console.error('Failed to write mailer_campaigns.json:', err);
   }
 }
 
-export function getStoredCampaign(id: string): any | undefined {
-  const list = loadStoredCampaigns();
+export async function getStoredCampaign(id: string): Promise<any | undefined> {
+  const list = await loadStoredCampaigns();
   return list.find((c) => c.id === id);
 }
 
-export function updateStoredCampaign(id: string, patch: Record<string, any>): any | null {
-  const list = loadStoredCampaigns();
+export async function updateStoredCampaign(id: string, patch: Record<string, any>): Promise<any | null> {
+  const list = await loadStoredCampaigns();
   const idx = list.findIndex((c) => c.id === id);
   if (idx < 0) return null;
 
@@ -45,7 +41,7 @@ export function updateStoredCampaign(id: string, patch: Record<string, any>): an
     ...patch,
   };
 
-  saveStoredCampaigns(list);
+  await saveStoredCampaigns(list);
   return list[idx];
 }
 
