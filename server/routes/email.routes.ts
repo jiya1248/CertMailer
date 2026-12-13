@@ -10,7 +10,7 @@ router.use(requireAuth);
 router.put('/batches/:id/email-template', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const { subject, bodyText, customVars } = req.body;
-    const batch = await db.prepare('SELECT id FROM batch WHERE id = ?').get(req.params.id);
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
@@ -36,7 +36,7 @@ router.put('/batches/:id/email-template', async (req: AuthenticatedRequest, res:
 router.post('/batches/:id/email-template/render', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const { recipientId } = req.body;
-    const batch = (await db.prepare('SELECT * FROM batch WHERE id = ?').get(req.params.id)) as any;
+    const batch = (await db.prepare('SELECT * FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id)) as any;
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }

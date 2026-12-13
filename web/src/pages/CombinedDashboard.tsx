@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 
 interface CombinedDashboardProps {
+  user?: { id: string; name: string; email: string };
   onNavigateToCertificates: () => void;
   onNavigateToMailer: () => void;
   onNavigateToSettings: () => void;
@@ -31,6 +32,7 @@ interface CombinedDashboardProps {
 }
 
 export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
+  user,
   onNavigateToCertificates,
   onNavigateToMailer,
   onNavigateToSettings,
@@ -125,10 +127,11 @@ export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1 tracking-tight">
-            Combined Email Analytics Dashboard
+            {user ? `${user.name}'s Analytics Dashboard` : 'Combined Email Analytics Dashboard'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl">
-            Unified live sending telemetry tracking total lifetime dispatches and today&apos;s real-time daily quota across{' '}
+            {user ? `Account: ${user.email} • ` : ''}
+            Unified live sending telemetry tracking your lifetime dispatches and today&apos;s daily quota across{' '}
             <strong className="text-slate-700 font-semibold">CertMailer</strong> and{' '}
             <strong className="text-slate-700 font-semibold">Mailer Automation</strong>.
           </p>

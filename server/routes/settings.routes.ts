@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import { db } from '../db/connection';
 import { requireAuth, AuthenticatedRequest } from '../middleware/auth';
 import { verifyAndSaveEmailAccount, sendMailMessage, EmailAccountConfig } from '../services/mailer.service';
@@ -17,6 +18,7 @@ router.get('/google/callback', async (req: Request, res: Response) => {
   try {
     const code = req.query.code as string;
     const error = req.query.error as string;
+    const state = req.query.state as string;
 
     if (error) {
       return res.redirect(`/?oauth_error=${encodeURIComponent(error)}`);
@@ -26,11 +28,24 @@ router.get('/google/callback', async (req: Request, res: Response) => {
       return res.redirect('/?oauth_error=No+authorization+code+received');
     }
 
-    await handleGoogleOAuthCallback(code);
-    return res.redirect('/?oauth_success=1');
+    if (!state) {
+      return res.redirect('/?oauth_error=Missing+OAuth+state.+Please+retry+connecting+from+Settings.');
+    }
+
+    let userId: string;
+    try {
+      const decoded = jwt.verify(state, env.JWT_SECRET) as any;
+      userId = decoded.userId;
+      if (!userId) throw new Error('Missing userId in OAuth state');
+    } catch {
+      return res.redirect('/?oauth_error=Invalid+or+expired+OAuth+session.+Please+try+again.');
+    }
+
+    await handleGoogleOAuthCallback(code, userId);
+    return res.redirect('/?tab=settings&oauth_success=1');
   } catch (err: any) {
     const message = err.message || 'Google OAuth failed';
-    return res.redirect(`/?oauth_error=${encodeURIComponent(message)}`);
+    return res.redirect(`/?tab=settings&oauth_error=${encodeURIComponent(message)}`);
   }
 });
 
@@ -52,19 +67,21 @@ const testEmailSchema = z.object({
 
 router.get('/email-account', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const userId = req.user!.id;
     const { syncAndResetDailyQuota } = await import('../services/quota.service');
-    await syncAndResetDailyQuota();
+    await syncAndResetDailyQuota(userId);
 
     const account = (await db
       .prepare(
         `
-      SELECT id, provider, from_email, from_name, reply_to, google_email, smtp_host, smtp_port, smtp_secure,
+      SELECT id, user_id, provider, from_email, from_name, reply_to, google_email, smtp_host, smtp_port, smtp_secure,
              smtp_user, is_verified, last_verified_at, daily_quota, sent_today, quota_reset_at, created_at
       FROM email_account
+      WHERE user_id = ?
       LIMIT 1
     `
       )
-      .get()) as any;
+      .get(userId)) as any;
 
     return res.json(account || null);
   } catch (err) {
@@ -74,7 +91,10 @@ router.get('/email-account', async (req: AuthenticatedRequest, res: Response, ne
 
 router.get('/google/auth-url', (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const url = generateGoogleAuthUrl();
+    const state = jwt.sign({ userId: req.user!.id, nonce: crypto.randomUUID() }, env.JWT_SECRET, {
+      expiresIn: '15m',
+    });
+    const url = generateGoogleAuthUrl(state);
     return res.json({ url });
   } catch (err) {
     next(err);
@@ -83,15 +103,16 @@ router.get('/google/auth-url', (req: AuthenticatedRequest, res: Response, next) 
 
 router.post('/google/disconnect', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const userId = req.user!.id;
     await db
       .prepare(
         `
       UPDATE email_account
       SET is_verified = 0, access_token_enc = NULL, refresh_token_enc = NULL, token_expiry = NULL
-      WHERE id = 'default_account'
+      WHERE user_id = ?
     `
       )
-      .run();
+      .run(userId);
 
     return res.json({ success: true, message: 'Google email account disconnected successfully.' });
   } catch (err) {
@@ -101,11 +122,12 @@ router.post('/google/disconnect', async (req: AuthenticatedRequest, res: Respons
 
 router.post('/send-test-email', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const userId = req.user!.id;
     const body = testEmailSchema.parse(req.body);
 
     const account = (await db
-      .prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1')
-      .get()) as EmailAccountConfig | undefined;
+      .prepare('SELECT * FROM email_account WHERE user_id = ? AND is_verified = 1 LIMIT 1')
+      .get(userId)) as EmailAccountConfig | undefined;
 
     if (!account) {
       throw new AppError(
@@ -159,7 +181,7 @@ router.post('/send-test-email', async (req: AuthenticatedRequest, res: Response,
 
     const pdfBytes = await pdfDoc.save();
     const certPath = await storageService.putObject(
-      `test_certs/${certFilename}`,
+      `test_certs/${userId}/${certFilename}`,
       Buffer.from(pdfBytes),
       'application/pdf'
     );
@@ -195,12 +217,14 @@ router.post('/send-test-email', async (req: AuthenticatedRequest, res: Response,
 
 router.put('/email-account', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const userId = req.user!.id;
     const body = emailAccountSchema.parse(req.body);
-    const accountId = 'default_account';
     const cleanedPassword = body.smtpPassword.trim().replace(/\s+/g, '');
     const encryptedPassword = encryptPassword(cleanedPassword);
 
-    const existing = await db.prepare('SELECT id FROM email_account WHERE id = ?').get(accountId);
+    const existing = (await db
+      .prepare('SELECT id FROM email_account WHERE user_id = ? LIMIT 1')
+      .get(userId)) as any;
 
     if (existing) {
       await db
@@ -209,35 +233,46 @@ router.put('/email-account', async (req: AuthenticatedRequest, res: Response, ne
         UPDATE email_account
         SET provider = 'smtp', from_email = ?, from_name = ?, reply_to = ?, smtp_user = ?,
             smtp_password_enc = ?, is_verified = 0
-        WHERE id = ?
+        WHERE id = ? AND user_id = ?
       `
         )
-        .run(body.fromEmail, body.fromName, body.replyTo || null, body.smtpUser, encryptedPassword, accountId);
+        .run(body.fromEmail, body.fromName, body.replyTo || null, body.smtpUser, encryptedPassword, existing.id, userId);
     } else {
+      const accountId = crypto.randomUUID();
       await db
         .prepare(
           `
         INSERT INTO email_account (
-          id, provider, from_email, from_name, reply_to, smtp_host, smtp_port, smtp_secure,
+          id, user_id, provider, from_email, from_name, reply_to, smtp_host, smtp_port, smtp_secure,
           smtp_user, smtp_password_enc, is_verified, daily_quota
         ) VALUES (
-          ?, 'smtp', ?, ?, ?, 'smtp.gmail.com', 465, 1, ?, ?, 0, ?
+          ?, ?, 'smtp', ?, ?, ?, 'smtp.gmail.com', 465, 1, ?, ?, 0, ?
         )
       `
         )
-        .run(accountId, body.fromEmail, body.fromName, body.replyTo || null, body.smtpUser, encryptedPassword, env.DEFAULT_DAILY_QUOTA);
+        .run(
+          accountId,
+          userId,
+          body.fromEmail,
+          body.fromName,
+          body.replyTo || null,
+          body.smtpUser,
+          encryptedPassword,
+          env.DEFAULT_DAILY_QUOTA
+        );
     }
 
     const updated = await db
       .prepare(
         `
-      SELECT id, provider, from_email, from_name, reply_to, google_email, smtp_host, smtp_port, smtp_secure,
+      SELECT id, user_id, provider, from_email, from_name, reply_to, google_email, smtp_host, smtp_port, smtp_secure,
              smtp_user, is_verified, last_verified_at, daily_quota, sent_today, created_at
       FROM email_account
-      WHERE id = ?
+      WHERE user_id = ?
+      LIMIT 1
     `
       )
-      .get(accountId);
+      .get(userId);
 
     return res.json(updated);
   } catch (err) {
@@ -249,6 +284,7 @@ router.post('/email-account/verify', async (req: AuthenticatedRequest, res: Resp
   try {
     const body = emailAccountSchema.parse(req.body);
     const result = await verifyAndSaveEmailAccount(
+      req.user!.id,
       body.fromEmail,
       body.fromName,
       body.replyTo,

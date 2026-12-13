@@ -67,19 +67,22 @@ export interface StoredCampaign {
 }
 
 interface MailerDashboardProps {
+  userId?: string;
+  userName?: string;
   showToast?: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
   onNavigateToSettings?: () => void;
   onNavigateToCombined?: () => void;
 }
 
-const STORAGE_KEY = 'certmailer_mailer_campaigns_v2';
+export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userName, showToast, onNavigateToSettings, onNavigateToCombined }) => {
+  const storageKey = userId ? `certmailer_mailer_campaigns_${userId}` : 'certmailer_mailer_campaigns_guest';
 
-export const MailerDashboard: React.FC<MailerDashboardProps> = ({ showToast, onNavigateToSettings, onNavigateToCombined }) => {
   // Campaign List & View Mode
   const [campaigns, setCampaigns] = useState<StoredCampaign[]>(() => {
     try {
-      localStorage.removeItem('certmailer_mailer_campaigns_v1'); // Purge legacy dummy data
-      const saved = localStorage.getItem(STORAGE_KEY);
+      localStorage.removeItem('certmailer_mailer_campaigns_v1');
+      localStorage.removeItem('certmailer_mailer_campaigns_v2');
+      const saved = localStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed.filter((c) => Boolean(c && typeof c === 'object'));
@@ -154,26 +157,23 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ showToast, onN
     fetchEmailAccount();
   }, []);
 
-  // Sync campaigns with backend server store & localStorage for complete persistence
+  // Sync campaigns with backend server store & per-user localStorage
   useEffect(() => {
+    setCampaigns([]);
+    setActiveCampaignId(null);
     fetch('/api/mailer/campaigns', { credentials: 'include' })
       .then((res) => res.json())
       .then((data) => {
         if (data?.campaigns && Array.isArray(data.campaigns)) {
-          setCampaigns((localCampaigns) => {
-            const safeLocal = Array.isArray(localCampaigns) ? localCampaigns.filter((c) => Boolean(c && typeof c === 'object')) : [];
-            const serverIds = new Set(data.campaigns.map((c: any) => c?.id));
-            const extraLocal = safeLocal.filter((c) => c && !serverIds.has(c.id));
-            return [...data.campaigns, ...extraLocal];
-          });
+          setCampaigns(data.campaigns.filter((c: any) => Boolean(c && typeof c === 'object')));
         }
       })
       .catch(() => {});
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(safeCampaigns));
+      localStorage.setItem(storageKey, JSON.stringify(safeCampaigns));
     } catch {}
 
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
@@ -187,7 +187,7 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ showToast, onN
         });
       } catch {}
     }, 400);
-  }, [campaigns]);
+  }, [campaigns, storageKey]);
 
   const notify = (type: 'success' | 'error' | 'info', title: string, msg?: string) => {
     if (showToast) {

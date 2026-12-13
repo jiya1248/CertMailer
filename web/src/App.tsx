@@ -3,6 +3,9 @@ import { authApi, batchApi } from './api';
 import { ToastContainer, ToastMessage } from './components/Toast';
 import { StepperNav, StepInfo } from './components/StepperNav';
 import { Login } from './pages/Login';
+import { Signup } from './pages/Signup';
+import { ForgotPassword } from './pages/ForgotPassword';
+import { ResetPassword } from './pages/ResetPassword';
 import { Dashboard } from './pages/Dashboard';
 import { CombinedDashboard } from './pages/CombinedDashboard';
 import { Settings } from './pages/Settings';
@@ -40,6 +43,13 @@ export function App() {
   const initialTab = (initialParams.get('tab') as 'dashboard' | 'mailer' | 'combined' | 'batch' | 'settings') || 'dashboard';
   const initialBatchId = initialParams.get('batchId') || null;
   const initialStep = Math.max(1, Math.min(10, Number(initialParams.get('step')) || 1));
+  const initialResetToken = initialParams.get('reset_token');
+  const initialVerifyToken = initialParams.get('verify_token');
+
+  const [authView, setAuthView] = useState<'login' | 'signup' | 'forgot' | 'reset'>(
+    initialResetToken ? 'reset' : 'login'
+  );
+  const [resetToken, setResetToken] = useState<string>(initialResetToken || '');
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'mailer' | 'combined' | 'batch' | 'settings'>(initialTab);
   const [activeBatchId, setActiveBatchId] = useState<string | null>(initialBatchId);
@@ -61,11 +71,27 @@ export function App() {
   };
 
   useEffect(() => {
-    authApi
-      .me()
-      .then((res) => setUser(res.user))
-      .catch(() => setUser(null))
-      .finally(() => setLoadingAuth(false));
+    const verifyAndLoad = async () => {
+      if (initialVerifyToken) {
+        try {
+          const res = await authApi.verifyEmail(initialVerifyToken);
+          showToast('success', 'Email Verified', res.message);
+        } catch (err: any) {
+          showToast('error', 'Verification Failed', err.message);
+        } finally {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      }
+      try {
+        const res = await authApi.me();
+        setUser(res.user);
+      } catch {
+        setUser(null);
+      } finally {
+        setLoadingAuth(false);
+      }
+    };
+    verifyAndLoad();
   }, []);
 
   const fetchCurrentBatch = async (batchId: string) => {
@@ -103,8 +129,15 @@ export function App() {
   };
 
   const handleLogout = async () => {
-    await authApi.logout();
+    try {
+      await authApi.logout();
+    } catch {}
     setUser(null);
+    setActiveBatchId(null);
+    setCurrentBatch(null);
+    setActiveTab('dashboard');
+    setAuthView('login');
+    window.history.replaceState({}, document.title, window.location.pathname);
     showToast('info', 'Logged out');
   };
 
@@ -120,7 +153,38 @@ export function App() {
   if (!user) {
     return (
       <>
-        <Login onLoginSuccess={setUser} showToast={showToast} />
+        {authView === 'signup' && (
+          <Signup
+            onSignupSuccess={setUser}
+            onSwitchToLogin={() => setAuthView('login')}
+            showToast={showToast}
+          />
+        )}
+        {authView === 'forgot' && (
+          <ForgotPassword
+            onSwitchToLogin={() => setAuthView('login')}
+            showToast={showToast}
+          />
+        )}
+        {authView === 'reset' && resetToken && (
+          <ResetPassword
+            token={resetToken}
+            onSuccessToLogin={() => {
+              setResetToken('');
+              window.history.replaceState({}, document.title, window.location.pathname);
+              setAuthView('login');
+            }}
+            showToast={showToast}
+          />
+        )}
+        {(authView === 'login' || (authView === 'reset' && !resetToken)) && (
+          <Login
+            onLoginSuccess={setUser}
+            onSwitchToSignup={() => setAuthView('signup')}
+            onSwitchToForgot={() => setAuthView('forgot')}
+            showToast={showToast}
+          />
+        )}
         <ToastContainer toasts={toasts} onDismiss={handleDismissToast} />
       </>
     );
@@ -222,7 +286,7 @@ export function App() {
             <div className="flex items-center gap-1.5">
               <h1 className="font-bold text-slate-900 text-base leading-none tracking-tight">CertMailer</h1>
               <span className="text-[10px] font-semibold bg-brand-50 text-brand-700 border border-brand-200 px-1.5 py-0.2 rounded-md">
-                Admin
+                Workspace
               </span>
             </div>
             <span className="text-[11px] text-slate-400 font-medium hidden sm:inline-block">
@@ -296,9 +360,12 @@ export function App() {
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-full bg-brand-50 border border-brand-200 text-brand-700 font-bold text-xs flex items-center justify-center">
-              {user.name ? user.name.charAt(0).toUpperCase() : 'A'}
+              {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
             </div>
-            <span className="text-xs font-medium text-slate-700 hidden md:inline">{user.name}</span>
+            <div className="hidden md:flex flex-col leading-tight">
+              <span className="text-xs font-semibold text-slate-800">{user.name}</span>
+              <span className="text-[10px] text-slate-400">{user.email}</span>
+            </div>
           </div>
           <button
             onClick={handleLogout}
@@ -315,6 +382,7 @@ export function App() {
         {activeTab === 'combined' && (
           <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
             <CombinedDashboard
+              user={user}
               onNavigateToCertificates={() => setActiveTab('dashboard')}
               onNavigateToMailer={() => setActiveTab('mailer')}
               onNavigateToSettings={() => setActiveTab('settings')}
@@ -326,13 +394,15 @@ export function App() {
 
         {activeTab === 'dashboard' && (
           <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
-            <Dashboard onSelectBatch={handleSelectBatch} onNavigateToMailer={() => setActiveTab('mailer')} showToast={showToast} />
+            <Dashboard user={user} onSelectBatch={handleSelectBatch} onNavigateToMailer={() => setActiveTab('mailer')} showToast={showToast} />
           </div>
         )}
 
         {activeTab === 'mailer' && (
           <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
             <MailerSection
+              userId={user.id}
+              userName={user.name}
               showToast={showToast}
               onNavigateToSettings={() => setActiveTab('settings')}
               onNavigateToCombined={() => setActiveTab('combined')}
@@ -342,7 +412,7 @@ export function App() {
 
         {activeTab === 'settings' && (
           <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
-            <Settings showToast={showToast} />
+            <Settings user={user} showToast={showToast} />
           </div>
         )}
 

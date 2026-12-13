@@ -119,10 +119,15 @@ export async function sendRecipientJob(batchId: string, recipientId: string, isM
   // Read recipient & batch row fresh from DB
   const recipient = (await db.prepare('SELECT * FROM recipient WHERE id = ?').get(recipientId)) as any;
   const batch = (await db.prepare('SELECT * FROM batch WHERE id = ?').get(batchId)) as any;
+  const userId = batch?.user_id;
   const { syncAndResetDailyQuota } = await import('./quota.service');
-  await syncAndResetDailyQuota();
+  if (userId) {
+    await syncAndResetDailyQuota(userId);
+  }
 
-  const emailAccount = (await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
+  const emailAccount = (userId
+    ? await db.prepare('SELECT * FROM email_account WHERE user_id = ? AND is_verified = 1 LIMIT 1').get(userId)
+    : await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
 
   if (!emailAccount) {
     await markRecipientFailed(recipientId, 'EMAIL_ACCOUNT_NOT_CONNECTED', 'Sender email account is not connected. Please connect Google Gmail or SMTP in Settings.');
@@ -249,12 +254,14 @@ async function markRecipientFailed(recipientId: string, code: string, reason: st
  * Used by background functions and local resumable loop.
  */
 export async function processBatchChunk(batchId: string, chunkSize = 25): Promise<{ done: boolean; processedCount: number; status: string }> {
-  const batchRow = (await db.prepare('SELECT status FROM batch WHERE id = ?').get(batchId)) as any;
+  const batchRow = (await db.prepare('SELECT status, user_id FROM batch WHERE id = ?').get(batchId)) as any;
   if (!batchRow || batchRow.status === 'PAUSED' || isBatchPaused(batchId)) {
     return { done: false, processedCount: 0, status: 'PAUSED' };
   }
 
-  const emailAccount = (await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
+  const emailAccount = (batchRow.user_id
+    ? await db.prepare('SELECT * FROM email_account WHERE user_id = ? AND is_verified = 1 LIMIT 1').get(batchRow.user_id)
+    : await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
   if (!emailAccount) {
     await db.prepare("UPDATE batch SET status = 'PAUSED', updated_at = datetime('now') WHERE id = ?").run(batchId);
     return { done: false, processedCount: 0, status: 'NO_EMAIL_ACCOUNT' };
@@ -328,7 +335,14 @@ export async function processBatchChunk(batchId: string, chunkSize = 25): Promis
 export async function enqueueBatchSend(batchId: string) {
   setBatchPaused(batchId, false);
 
-  const emailAccount = (await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
+  const batch = (await db.prepare('SELECT confirmed_at, user_id FROM batch WHERE id = ?').get(batchId)) as any;
+  if (!batch) {
+    throw new AppError('NOT_FOUND', 'Batch not found', 404);
+  }
+
+  const emailAccount = (batch.user_id
+    ? await db.prepare('SELECT * FROM email_account WHERE user_id = ? AND is_verified = 1 LIMIT 1').get(batch.user_id)
+    : await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
   if (!emailAccount) {
     throw new AppError(
       'EMAIL_ACCOUNT_NOT_CONNECTED',
@@ -337,8 +351,7 @@ export async function enqueueBatchSend(batchId: string) {
     );
   }
 
-  const batch = (await db.prepare('SELECT confirmed_at FROM batch WHERE id = ?').get(batchId)) as any;
-  if (!batch || !batch.confirmed_at) {
+  if (!batch.confirmed_at) {
     throw new AppError('NOT_CONFIRMED', 'Operator test email confirmation required before sending batch', 400);
   }
 

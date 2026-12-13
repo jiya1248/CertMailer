@@ -16,7 +16,7 @@ router.post('/batches/:id/recipients/upload', uploadSpreadsheet.single('file'), 
       throw new AppError('SPREADSHEET_PARSE_FAILED', 'No spreadsheet file provided', 400);
     }
     const batchId = req.params.id;
-    const batch = await db.prepare('SELECT id FROM batch WHERE id = ?').get(batchId);
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(batchId, req.user!.id);
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
@@ -36,6 +36,10 @@ router.post('/batches/:id/recipients/upload', uploadSpreadsheet.single('file'), 
 router.post('/batches/:id/recipients/commit', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const { uploadToken, sheetName, nameColumn, emailColumn, skipInvalid } = req.body;
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     if (!uploadToken || !sheetName || !nameColumn || !emailColumn) {
       throw new AppError('VALIDATION_FAILED', 'Missing required commit parameters', 400);
     }
@@ -61,7 +65,7 @@ router.post('/batches/:id/recipients', async (req: AuthenticatedRequest, res: Re
     if (!name || !email) {
       throw new AppError('VALIDATION_FAILED', 'Name and email are required', 400);
     }
-    const batch = await db.prepare('SELECT id FROM batch WHERE id = ?').get(req.params.id);
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
@@ -96,6 +100,10 @@ router.post('/batches/:id/recipients', async (req: AuthenticatedRequest, res: Re
 
 router.get('/batches/:id/recipients', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     const recipients = await db
       .prepare(
         `
@@ -114,6 +122,10 @@ router.get('/batches/:id/recipients', async (req: AuthenticatedRequest, res: Res
 
 router.patch('/batches/:id/recipients/:rid', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     const { name, email, skipped, skipReason } = req.body;
     const recipient = await db.prepare('SELECT * FROM recipient WHERE id = ? AND batch_id = ?').get(req.params.rid, req.params.id);
 
@@ -145,6 +157,10 @@ router.patch('/batches/:id/recipients/:rid', async (req: AuthenticatedRequest, r
 
 router.delete('/batches/:id/recipients/:rid', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     await db.prepare('DELETE FROM recipient WHERE id = ? AND batch_id = ?').run(req.params.rid, req.params.id);
     return res.json({ success: true, message: 'Recipient deleted' });
   } catch (err) {

@@ -1,9 +1,21 @@
 import { apiFetch } from './client';
 
 export const authApi = {
-  login: (credentials: any) => apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
+  register: (data: { name: string; email: string; password: string; confirmPassword: string }) =>
+    apiFetch('/api/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  login: (credentials: { email: string; password: string }) =>
+    apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
   logout: () => apiFetch('/api/auth/logout', { method: 'POST' }),
   me: () => apiFetch('/api/auth/me'),
+  verifyEmail: (token: string) =>
+    apiFetch('/api/auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) }),
+  resendVerification: () => apiFetch('/api/auth/resend-verification', { method: 'POST' }),
+  forgotPassword: (email: string) =>
+    apiFetch('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  resetPassword: (data: { token: string; password: string; confirmPassword: string }) =>
+    apiFetch('/api/auth/reset-password', { method: 'POST', body: JSON.stringify(data) }),
+  changePassword: (data: { currentPassword: string; newPassword: string; confirmPassword: string }) =>
+    apiFetch('/api/auth/change-password', { method: 'POST', body: JSON.stringify(data) }),
 };
 
 export const batchApi = {

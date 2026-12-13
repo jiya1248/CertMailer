@@ -4,11 +4,18 @@ import { Mail, Lock, LogIn, Award, ShieldCheck } from 'lucide-react';
 
 interface LoginProps {
   onLoginSuccess: (user: any) => void;
+  onSwitchToSignup: () => void;
+  onSwitchToForgot: () => void;
   showToast: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
 }
 
-export const Login: React.FC<LoginProps> = ({ onLoginSuccess, showToast }) => {
-  const [email, setEmail] = useState('admin@example.com');
+export const Login: React.FC<LoginProps> = ({
+  onLoginSuccess,
+  onSwitchToSignup,
+  onSwitchToForgot,
+  showToast,
+}) => {
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -18,11 +25,11 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, showToast }) => {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const res = await authApi.login({ email, password });
+      const res = await authApi.login({ email: email.trim(), password });
       showToast('success', 'Logged in successfully', `Welcome back, ${res.user.name}`);
       onLoginSuccess(res.user);
     } catch (err: any) {
-      const msg = err?.message || 'Unable to sign in. Please check your credentials and server status.';
+      const msg = err?.message || 'Unable to sign in. Please check your email and password.';
       setErrorMessage(msg);
       showToast('error', 'Login failed', msg);
     } finally {
@@ -32,7 +39,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, showToast }) => {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-slate-50/70 relative overflow-hidden">
-      {/* Subtle background ambient circles */}
       <div className="absolute -top-32 -left-32 w-96 h-96 bg-brand-200/40 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-sky-200/30 rounded-full blur-3xl pointer-events-none" />
 
@@ -42,9 +48,9 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, showToast }) => {
             <Award className="w-7 h-7" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">CertMailer Admin</h1>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Sign in to CertMailer</h1>
             <p className="text-xs text-slate-500 mt-1">
-              Certificate Automation & Personalized Email Sender
+              Certificate Automation & Personalized Bulk Email Platform
             </p>
           </div>
         </div>
@@ -55,32 +61,42 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, showToast }) => {
               {errorMessage}
             </div>
           )}
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Admin Email Address
+              Email Address
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@example.com"
+                placeholder="you@example.com"
                 className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all shadow-xs"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Password
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700">Password</label>
+              <button
+                type="button"
+                onClick={onSwitchToForgot}
+                className="text-xs font-semibold text-brand-600 hover:text-brand-500 transition-colors"
+              >
+                Forgot password?
+              </button>
+            </div>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="password"
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -103,9 +119,20 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, showToast }) => {
           </button>
         </form>
 
+        <div className="text-center text-xs text-slate-500">
+          Don&apos;t have an account?{' '}
+          <button
+            type="button"
+            onClick={onSwitchToSignup}
+            className="font-semibold text-brand-600 hover:text-brand-500 transition-colors"
+          >
+            Create an account
+          </button>
+        </div>
+
         <div className="pt-2 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Secure AES-GCM Session Protection</span>
+          <span>Isolated Multi-Tenant Workspace • Encrypted Credentials</span>
         </div>
       </div>
     </div>

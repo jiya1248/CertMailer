@@ -18,7 +18,7 @@ router.use(requireAuth);
 router.post('/batches/:id/preview', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const { sampleName } = req.body;
-    const batch = (await db.prepare('SELECT name_box FROM batch WHERE id = ?').get(req.params.id)) as any;
+    const batch = (await db.prepare('SELECT name_box FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id)) as any;
     if (!batch || !batch.name_box) {
       throw new AppError('NO_NAME_BOX', 'Name box position is not configured', 400);
     }
@@ -34,6 +34,10 @@ router.post('/batches/:id/preview', async (req: AuthenticatedRequest, res: Respo
 
 router.post('/batches/:id/preview.png', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     const { sampleName } = req.body;
     const pngBuffer = await generateSinglePreviewPng(req.params.id, sampleName || 'Jane Doe');
     res.setHeader('Content-Type', 'image/png');
@@ -45,6 +49,10 @@ router.post('/batches/:id/preview.png', async (req: AuthenticatedRequest, res: R
 
 router.post('/batches/:id/certificates/generate', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     const result = await enqueueBatchCertificatesGeneration(req.params.id);
     return res.json({ success: true, message: 'Certificate generation queued', count: result.count });
   } catch (err) {
@@ -54,6 +62,10 @@ router.post('/batches/:id/certificates/generate', async (req: AuthenticatedReque
 
 router.get('/batches/:id/certificates/status', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     const summary = (await db.prepare(`
       SELECT
         COUNT(*) as total,
@@ -77,7 +89,16 @@ router.get('/batches/:id/certificates/status', async (req: AuthenticatedRequest,
 
 router.get('/recipients/:rid/certificate', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const recipient = (await db.prepare('SELECT cert_path, cert_filename, cert_status FROM recipient WHERE id = ?').get(req.params.rid)) as any;
+    const recipient = (await db
+      .prepare(
+        `
+      SELECT r.cert_path, r.cert_filename, r.cert_status
+      FROM recipient r
+      JOIN batch b ON r.batch_id = b.id
+      WHERE r.id = ? AND b.user_id = ?
+    `
+      )
+      .get(req.params.rid, req.user!.id)) as any;
     if (!recipient || recipient.cert_status !== 'GENERATED' || !recipient.cert_path) {
       throw new AppError('NOT_FOUND', 'Certificate PDF not found or not yet generated', 404);
     }
@@ -93,6 +114,10 @@ router.get('/recipients/:rid/certificate', async (req: AuthenticatedRequest, res
 
 router.get('/batches/:id/certificates/zip', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     await streamBatchCertificatesZip(req.params.id, res);
   } catch (err) {
     next(err);
@@ -101,6 +126,10 @@ router.get('/batches/:id/certificates/zip', async (req: AuthenticatedRequest, re
 
 router.post('/batches/:id/certificates/retry', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     await db.prepare("UPDATE recipient SET cert_status = 'PENDING' WHERE batch_id = ? AND cert_status = 'FAILED'").run(req.params.id);
     const result = await enqueueBatchCertificatesGeneration(req.params.id);
     return res.json({ success: true, count: result.count });

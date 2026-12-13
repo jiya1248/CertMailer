@@ -1,10 +1,9 @@
-import { Router } from 'express';
+import { Router, Response } from 'express';
 import multer from 'multer';
 import os from 'os';
-import path from 'path';
 import fs from 'fs';
 import { parseFileBuffer, normalizeEmail } from './fileParser';
-import { saveUploadedAttachment, deleteAttachment, AttachmentItem } from './attachmentManager';
+import { saveUploadedAttachment, AttachmentItem } from './attachmentManager';
 import {
   launchCampaign,
   sendTestEmail,
@@ -18,19 +17,23 @@ import {
 import { renderTemplate } from './templateEngine';
 import {
   loadStoredCampaigns,
+  upsertStoredCampaign,
   saveStoredCampaigns,
+  deleteStoredCampaign,
   getStoredCampaign,
-  updateStoredCampaign,
   sanitizeCampaignRows,
 } from './campaignStore';
+import { requireAuth, AuthenticatedRequest } from '../../server/middleware/auth';
 
 const upload = multer({ dest: os.tmpdir(), limits: { fileSize: 50 * 1024 * 1024 } });
 const router = Router();
 
+router.use(requireAuth);
+
 /**
  * 1. Upload CSV or Excel file of recipients
  */
-router.post('/upload-data', upload.single('file'), async (req, res) => {
+router.post('/upload-data', upload.single('file'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No recipient file uploaded' });
@@ -39,7 +42,6 @@ router.post('/upload-data', upload.single('file'), async (req, res) => {
     const buffer = fs.readFileSync(req.file.path);
     const parsed = parseFileBuffer(buffer, req.file.originalname);
 
-    // Clean up temporary upload
     try {
       fs.unlinkSync(req.file.path);
     } catch {}
@@ -61,13 +63,14 @@ router.post('/upload-data', upload.single('file'), async (req, res) => {
 /**
  * 2. Upload any attachments (PDF, DOCX, ZIP, images, etc.)
  */
-router.post('/upload-attachments', upload.array('attachments', 10), async (req, res) => {
+router.post('/upload-attachments', upload.array('attachments', 10), async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const userId = req.user!.id;
     const files = (req.files as Express.Multer.File[]) || [];
     const saved: AttachmentItem[] = [];
 
     for (const f of files) {
-      const item = await saveUploadedAttachment(f);
+      const item = await saveUploadedAttachment(userId, f);
       saved.push(item);
     }
 
@@ -83,7 +86,7 @@ router.post('/upload-attachments', upload.array('attachments', 10), async (req, 
 /**
  * 3. Render dynamic preview
  */
-router.post('/preview', (req, res) => {
+router.post('/preview', (req: AuthenticatedRequest, res: Response) => {
   try {
     const { subjectTemplate, bodyTemplate, recipient, greetingPrefix } = req.body;
     const personalizedSubject = renderTemplate(subjectTemplate || '', recipient || {});
@@ -102,8 +105,9 @@ router.post('/preview', (req, res) => {
 /**
  * 4. Send test email
  */
-router.post('/test-send', async (req, res) => {
+router.post('/test-send', async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const userId = req.user!.id;
     const { testRecipientEmail, sender, subjectTemplate, bodyTemplate, sampleName, greetingPrefix, attachments } = req.body;
 
     if (!testRecipientEmail) {
@@ -111,6 +115,7 @@ router.post('/test-send', async (req, res) => {
     }
 
     const result = await sendTestEmail({
+      userId,
       testRecipientEmail,
       sender: sender || {},
       subjectTemplate: subjectTemplate || '',
@@ -133,8 +138,9 @@ router.post('/test-send', async (req, res) => {
 /**
  * 5. Launch or resume bulk email campaign
  */
-router.post('/start-campaign', async (req, res) => {
+router.post('/start-campaign', async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const userId = req.user!.id;
     const {
       campaignId: requestedCampaignId,
       recipients,
@@ -156,7 +162,6 @@ router.post('/start-campaign', async (req, res) => {
       return res.status(400).json({ error: 'Email column must be selected' });
     }
 
-    // Map rows to normalized RecipientRecord format
     const formattedRecipients: RecipientRecord[] = recipients
       .map((row: any) => {
         const rawEmail = (row[emailColumn] || '').toString().trim();
@@ -174,9 +179,10 @@ router.post('/start-campaign', async (req, res) => {
       return res.status(400).json({ error: 'No valid recipient email addresses found in the selected column' });
     }
 
-    const campaignId = requestedCampaignId || ('camp_' + Math.random().toString(36).substring(2, 10));
+    const campaignId = requestedCampaignId || 'camp_' + Math.random().toString(36).substring(2, 10);
 
     const initialState = await launchCampaign({
+      userId,
       campaignId,
       recipients: formattedRecipients,
       sender: sender || {},
@@ -201,41 +207,41 @@ router.post('/start-campaign', async (req, res) => {
 /**
  * 6. Get campaign status & logs
  */
-router.get('/campaign/:id/status', async (req, res) => {
+router.get('/campaign/:id/status', async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.id;
   const campaignId = req.params.id;
-  const state = await getCampaignState(campaignId);
+  const state = await getCampaignState(userId, campaignId);
   if (!state) {
     return res.status(404).json({ error: 'Campaign not found' });
   }
-  return res.json({ success: true, state, isLiveActive: isCampaignActive(campaignId) });
+  return res.json({ success: true, state, isLiveActive: isCampaignActive(userId, campaignId) });
 });
 
 /**
  * 7. Control: Pause campaign
  */
-router.post('/campaign/:id/pause', async (req, res) => {
-  const ok = await pauseCampaign(req.params.id);
+router.post('/campaign/:id/pause', async (req: AuthenticatedRequest, res: Response) => {
+  const ok = await pauseCampaign(req.user!.id, req.params.id);
   return res.json({ success: ok });
 });
 
 /**
- * 8. Control: Resume campaign (resumes active worker or relaunches for unsent recipients)
+ * 8. Control: Resume campaign
  */
-router.post('/campaign/:id/resume', async (req, res) => {
+router.post('/campaign/:id/resume', async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.id;
   const campaignId = req.params.id;
 
-  // 1. If worker is in memory paused, resume it
-  if (isCampaignActive(campaignId)) {
+  if (isCampaignActive(userId, campaignId)) {
     return res.json({ success: true, message: 'Campaign already running' });
   }
 
-  const ok = await resumeCampaign(campaignId);
+  const ok = await resumeCampaign(userId, campaignId);
   if (ok) {
     return res.json({ success: true, message: 'Worker resumed' });
   }
 
-  // 2. Otherwise relaunch campaign for pending recipients using stored configuration
-  const stored = await getStoredCampaign(campaignId);
+  const stored = await getStoredCampaign(userId, campaignId);
   if (!stored) {
     return res.status(404).json({ error: 'Campaign not found' });
   }
@@ -263,6 +269,7 @@ router.post('/campaign/:id/resume', async (req, res) => {
     .filter((r: any) => r.email && r.email.includes('@'));
 
   const state = await launchCampaign({
+    userId,
     campaignId,
     recipients: formattedRecipients,
     sender: { fromName: sanitized.senderName, replyTo: sanitized.replyTo },
@@ -280,16 +287,16 @@ router.post('/campaign/:id/resume', async (req, res) => {
 /**
  * 9. Control: Cancel campaign
  */
-router.post('/campaign/:id/cancel', async (req, res) => {
-  const ok = await cancelCampaign(req.params.id);
+router.post('/campaign/:id/cancel', async (req: AuthenticatedRequest, res: Response) => {
+  const ok = await cancelCampaign(req.user!.id, req.params.id);
   return res.json({ success: ok });
 });
 
 /**
  * 10. Export campaign results as CSV
  */
-router.get('/campaign/:id/export', async (req, res) => {
-  const state = await getCampaignState(req.params.id);
+router.get('/campaign/:id/export', async (req: AuthenticatedRequest, res: Response) => {
+  const state = await getCampaignState(req.user!.id, req.params.id);
   if (!state) {
     return res.status(404).send('Campaign not found');
   }
@@ -313,41 +320,33 @@ router.get('/campaign/:id/export', async (req, res) => {
 });
 
 /**
- * 11. Persistent Campaign Store
+ * 11. Per-User Persistent Campaign Store (DB-backed)
  */
-router.get('/campaigns', async (req, res) => {
-  let campaigns = await loadStoredCampaigns();
-  // Auto-clean any typo rows
+router.get('/campaigns', async (req: AuthenticatedRequest, res: Response) => {
+  let campaigns = await loadStoredCampaigns(req.user!.id);
   campaigns = campaigns.map((c) => sanitizeCampaignRows(c));
   return res.json({ success: true, campaigns });
 });
 
-router.post('/campaigns', async (req, res) => {
+router.post('/campaigns', async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.id;
   const { campaign, campaigns } = req.body;
-  let currentList = await loadStoredCampaigns();
 
   if (Array.isArray(campaigns)) {
-    currentList = campaigns.map((c) => sanitizeCampaignRows(c));
+    await saveStoredCampaigns(userId, campaigns);
   } else if (campaign && campaign.id) {
-    const cleanCamp = sanitizeCampaignRows(campaign);
-    const idx = currentList.findIndex((c: any) => c.id === cleanCamp.id);
-    if (idx >= 0) {
-      currentList[idx] = { ...currentList[idx], ...cleanCamp };
-    } else {
-      currentList.unshift(cleanCamp);
-    }
+    await upsertStoredCampaign(userId, campaign);
   }
 
-  await saveStoredCampaigns(currentList);
-  return res.json({ success: true, campaigns: currentList });
+  const updatedList = await loadStoredCampaigns(userId);
+  return res.json({ success: true, campaigns: updatedList });
 });
 
-router.delete('/campaigns/:id', async (req, res) => {
-  const { id } = req.params;
-  let currentList = await loadStoredCampaigns();
-  currentList = currentList.filter((c: any) => c.id !== id);
-  await saveStoredCampaigns(currentList);
-  return res.json({ success: true, campaigns: currentList });
+router.delete('/campaigns/:id', async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.id;
+  await deleteStoredCampaign(userId, req.params.id);
+  const updatedList = await loadStoredCampaigns(userId);
+  return res.json({ success: true, campaigns: updatedList });
 });
 
 export default router;

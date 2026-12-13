@@ -155,11 +155,18 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
   name TEXT NOT NULL,
-  created_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+  email_verified INTEGER NOT NULL DEFAULT 0,
+  verification_token TEXT,
+  verification_token_expires TEXT,
+  reset_token TEXT,
+  reset_token_expires TEXT,
+  created_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  updated_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
 );
 
 CREATE TABLE IF NOT EXISTS email_account (
   id TEXT PRIMARY KEY,
+  user_id TEXT UNIQUE REFERENCES users(id) ON DELETE CASCADE,
   from_email TEXT NOT NULL,
   from_name TEXT NOT NULL,
   reply_to TEXT,
@@ -183,6 +190,7 @@ CREATE TABLE IF NOT EXISTS email_account (
 
 CREATE TABLE IF NOT EXISTS batch (
   id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   event_name TEXT,
   status TEXT NOT NULL DEFAULT 'DRAFT',
@@ -262,6 +270,24 @@ CREATE TABLE IF NOT EXISTS send_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_send_log_batch ON send_log(batch_id, created_at);
+
+CREATE TABLE IF NOT EXISTS mailer_campaign (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  tag TEXT DEFAULT 'Email Pipeline',
+  status TEXT NOT NULL DEFAULT 'DRAFT',
+  total_recipients INTEGER NOT NULL DEFAULT 0,
+  sent_count INTEGER NOT NULL DEFAULT 0,
+  failed_count INTEGER NOT NULL DEFAULT 0,
+  attachments_count INTEGER NOT NULL DEFAULT 0,
+  payload TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  last_sent_at TEXT,
+  updated_at TEXT DEFAULT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+);
+
+CREATE INDEX IF NOT EXISTS idx_mailer_campaign_user_id ON mailer_campaign(user_id, created_at);
 `;
 
 export async function initDb(): Promise<DatabaseAdapter> {
@@ -531,12 +557,23 @@ export async function runMigrations(): Promise<void> {
 
 async function migratePostgresSchemaColumns() {
   try {
+    await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 0`);
+    await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token TEXT`);
+    await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires TEXT`);
+    await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token TEXT`);
+    await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_expires TEXT`);
+    await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TEXT`);
+
+    await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS user_id TEXT UNIQUE REFERENCES users(id) ON DELETE CASCADE`);
     await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'gmail_oauth'`);
     await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS access_token_enc TEXT`);
     await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS refresh_token_enc TEXT`);
     await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS token_expiry BIGINT`);
     await pgPool.query(`ALTER TABLE email_account ADD COLUMN IF NOT EXISTS google_email TEXT`);
     await pgPool.query(`ALTER TABLE email_account ALTER COLUMN token_expiry TYPE BIGINT`);
+
+    await pgPool.query(`ALTER TABLE batch ADD COLUMN IF NOT EXISTS user_id TEXT REFERENCES users(id) ON DELETE CASCADE`);
+    await pgPool.query(`CREATE INDEX IF NOT EXISTS idx_batch_user_id ON batch(user_id, created_at)`);
   } catch (err) {
     console.error('Postgres column migration check error:', err);
   }
@@ -544,20 +581,35 @@ async function migratePostgresSchemaColumns() {
 
 async function migrateSqliteSchemaColumns() {
   try {
+    const userCols = new Set(((await db.prepare('PRAGMA table_info(users)').all()) as any[]).map((c) => c.name));
+    if (!userCols.has('email_verified')) await db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');
+    if (!userCols.has('verification_token')) await db.exec('ALTER TABLE users ADD COLUMN verification_token TEXT');
+    if (!userCols.has('verification_token_expires')) await db.exec('ALTER TABLE users ADD COLUMN verification_token_expires TEXT');
+    if (!userCols.has('reset_token')) await db.exec('ALTER TABLE users ADD COLUMN reset_token TEXT');
+    if (!userCols.has('reset_token_expires')) await db.exec('ALTER TABLE users ADD COLUMN reset_token_expires TEXT');
+    if (!userCols.has('updated_at')) await db.exec('ALTER TABLE users ADD COLUMN updated_at TEXT');
+
     const tableInfo = (await db.prepare('PRAGMA table_info(email_account)').all()) as any[];
     const colNames = new Set(tableInfo.map((c) => c.name));
-
+    if (!colNames.has('user_id')) await db.exec('ALTER TABLE email_account ADD COLUMN user_id TEXT');
     if (!colNames.has('provider')) await db.exec("ALTER TABLE email_account ADD COLUMN provider TEXT NOT NULL DEFAULT 'gmail_oauth'");
     if (!colNames.has('access_token_enc')) await db.exec('ALTER TABLE email_account ADD COLUMN access_token_enc TEXT');
     if (!colNames.has('refresh_token_enc')) await db.exec('ALTER TABLE email_account ADD COLUMN refresh_token_enc TEXT');
     if (!colNames.has('token_expiry')) await db.exec('ALTER TABLE email_account ADD COLUMN token_expiry INTEGER');
     if (!colNames.has('google_email')) await db.exec('ALTER TABLE email_account ADD COLUMN google_email TEXT');
+
+    const batchCols = new Set(((await db.prepare('PRAGMA table_info(batch)').all()) as any[]).map((c) => c.name));
+    if (!batchCols.has('user_id')) await db.exec('ALTER TABLE batch ADD COLUMN user_id TEXT');
+    await db.exec('CREATE INDEX IF NOT EXISTS idx_batch_user_id ON batch(user_id, created_at)');
   } catch (err) {
     console.error('Column migration check error:', err);
   }
 }
 
 async function seedAdminUser() {
+  if (process.env.NODE_ENV !== 'test' && process.env.SEED_DEFAULT_ADMIN !== 'true') {
+    return;
+  }
   const row = (await db.prepare('SELECT count(*) as c FROM users').get()) as any;
   const count = row ? Number(row.c || row['count(*)'] || row.count || 0) : 0;
   if (count === 0) {
@@ -566,8 +618,8 @@ async function seedAdminUser() {
     await db
       .prepare(
         `
-      INSERT INTO users (id, email, password_hash, name)
-      VALUES (?, ?, ?, ?)
+      INSERT INTO users (id, email, password_hash, name, email_verified)
+      VALUES (?, ?, ?, ?, 1)
     `
       )
       .run(id, env.ADMIN_EMAIL.toLowerCase(), hash, env.ADMIN_NAME);

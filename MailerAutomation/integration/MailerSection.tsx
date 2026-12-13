@@ -3,6 +3,8 @@ import { MailerDashboard } from '../web/MailerDashboard';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 interface MailerSectionProps {
+  userId?: string;
+  userName?: string;
   showToast?: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
   onNavigateToSettings?: () => void;
   onNavigateToCombined?: () => void;
@@ -68,10 +70,12 @@ class MailerErrorBoundary extends Component<{ children: React.ReactNode }, Error
  * Drop-in Section for CertMailer main layout.
  * Once approved, this component connects directly into App.tsx as the 'Mailer' tab.
  */
-export const MailerSection: React.FC<MailerSectionProps> = ({ showToast, onNavigateToSettings, onNavigateToCombined }) => {
+export const MailerSection: React.FC<MailerSectionProps> = ({ userId, userName, showToast, onNavigateToSettings, onNavigateToCombined }) => {
   return (
     <MailerErrorBoundary>
       <MailerDashboard
+        userId={userId}
+        userName={userName}
         showToast={showToast}
         onNavigateToSettings={onNavigateToSettings}
         onNavigateToCombined={onNavigateToCombined}

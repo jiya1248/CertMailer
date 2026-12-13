@@ -11,11 +11,11 @@ export interface AttachmentItem {
   mimeType: string;
 }
 
-export async function saveUploadedAttachment(file: Express.Multer.File): Promise<AttachmentItem> {
+export async function saveUploadedAttachment(userId: string, file: Express.Multer.File): Promise<AttachmentItem> {
   const id = Math.random().toString(36).substring(2, 10);
   const ext = path.extname(file.originalname);
   const safeFilename = `${Date.now()}_${id}${ext}`;
-  const storageKey = `mailer_attachments/${safeFilename}`;
+  const storageKey = `mailer_attachments/${userId}/${safeFilename}`;
 
   const buffer = fs.readFileSync(file.path);
   const storedPath = await storageService.putObject(storageKey, buffer, file.mimetype);

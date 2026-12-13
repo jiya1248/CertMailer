@@ -42,7 +42,7 @@ router.post('/batches/:id/template', uploadTemplate.single('file'), async (req: 
       throw new AppError('TEMPLATE_INVALID', 'No template file provided in request', 400);
     }
     const batchId = req.params.id;
-    const batch = await db.prepare('SELECT id FROM batch WHERE id = ?').get(batchId);
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(batchId, req.user!.id);
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
@@ -67,6 +67,10 @@ router.post('/batches/:id/template', uploadTemplate.single('file'), async (req: 
 
 router.get('/batches/:id/template/preview.png', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     const template = (await db.prepare('SELECT preview_path FROM template WHERE batch_id = ?').get(req.params.id)) as any;
     if (!template || !(await storageService.exists(template.preview_path))) {
       throw new AppError('NOT_FOUND', 'Template preview not found', 404);
@@ -81,6 +85,10 @@ router.get('/batches/:id/template/preview.png', async (req: AuthenticatedRequest
 
 router.patch('/batches/:id/template', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     const pageIndex = Number(req.body.pageIndex || 0);
     const template = (await db.prepare('SELECT * FROM template WHERE batch_id = ?').get(req.params.id)) as any;
     if (!template) {
@@ -102,8 +110,12 @@ router.patch('/batches/:id/template', async (req: AuthenticatedRequest, res: Res
 
 router.delete('/batches/:id/template', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     await db.prepare('DELETE FROM template WHERE batch_id = ?').run(req.params.id);
-    await db.prepare('UPDATE batch SET template_id = NULL, name_box = NULL WHERE id = ?').run(req.params.id);
+    await db.prepare('UPDATE batch SET template_id = NULL, name_box = NULL WHERE id = ? AND user_id = ?').run(req.params.id, req.user!.id);
     return res.json({ success: true, message: 'Template removed' });
   } catch (err) {
     next(err);
@@ -112,7 +124,7 @@ router.delete('/batches/:id/template', async (req: AuthenticatedRequest, res: Re
 
 router.put('/batches/:id/name-box', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const batch = await db.prepare('SELECT id FROM batch WHERE id = ?').get(req.params.id);
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }

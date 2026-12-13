@@ -34,6 +34,12 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
   GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
   GOOGLE_REDIRECT_URI: z.string().optional().default('http://localhost:4000/api/settings/google/callback'),
+  APP_URL: z.string().optional().default(''),
+  SYSTEM_SMTP_HOST: z.string().optional().default('smtp.gmail.com'),
+  SYSTEM_SMTP_PORT: z.coerce.number().optional().default(465),
+  SYSTEM_SMTP_USER: z.string().optional().default(''),
+  SYSTEM_SMTP_PASS: z.string().optional().default(''),
+  SYSTEM_FROM_EMAIL: z.string().optional().default(''),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

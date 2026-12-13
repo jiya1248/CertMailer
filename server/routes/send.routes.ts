@@ -24,12 +24,14 @@ router.post('/batches/:id/send/test', async (req: AuthenticatedRequest, res: Res
     const { recipientId, overrideEmail } = req.body;
     const batchId = req.params.id;
 
-    const batch = (await db.prepare('SELECT * FROM batch WHERE id = ?').get(batchId)) as any;
+    const batch = (await db.prepare('SELECT * FROM batch WHERE id = ? AND user_id = ?').get(batchId, req.user!.id)) as any;
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
 
-    const emailAccount = (await db.prepare('SELECT * FROM email_account LIMIT 1').get()) as EmailAccountConfig | undefined;
+    const emailAccount = (await db
+      .prepare('SELECT * FROM email_account WHERE user_id = ? AND is_verified = 1 LIMIT 1')
+      .get(req.user!.id)) as EmailAccountConfig | undefined;
     if (!emailAccount || !emailAccount.is_verified) {
       throw new AppError('EMAIL_ACCOUNT_UNVERIFIED', 'Please configure and verify an email account first', 400);
     }
@@ -111,7 +113,7 @@ router.post('/batches/:id/send/test', async (req: AuthenticatedRequest, res: Res
 
 router.post('/batches/:id/send/confirm', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const batch = await db.prepare('SELECT id FROM batch WHERE id = ?').get(req.params.id);
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
     if (!batch) {
       throw new AppError('NOT_FOUND', 'Batch not found', 404);
     }
@@ -127,6 +129,10 @@ router.post('/batches/:id/send/confirm', async (req: AuthenticatedRequest, res: 
 
 router.post('/batches/:id/send/all', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     const result = await enqueueBatchSend(req.params.id);
     return res.json({ success: true, message: 'Batch send started', enqueuedCount: result.enqueuedCount });
   } catch (err) {
@@ -136,6 +142,10 @@ router.post('/batches/:id/send/all', async (req: AuthenticatedRequest, res: Resp
 
 router.post('/batches/:id/send/pause', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     await setBatchPaused(req.params.id, true);
     return res.json({ success: true, message: 'Batch send paused' });
   } catch (err) {
@@ -145,6 +155,10 @@ router.post('/batches/:id/send/pause', async (req: AuthenticatedRequest, res: Re
 
 router.post('/batches/:id/send/resume', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     await setBatchPaused(req.params.id, false);
     return res.json({ success: true, message: 'Batch send resumed' });
   } catch (err) {
@@ -154,6 +168,10 @@ router.post('/batches/:id/send/resume', async (req: AuthenticatedRequest, res: R
 
 router.post('/batches/:id/send/retry-failed', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     await db.prepare("UPDATE recipient SET email_status = 'PENDING', email_attempts = 0, last_email_error = NULL WHERE batch_id = ? AND email_status = 'FAILED'").run(req.params.id);
     const result = await enqueueBatchSend(req.params.id);
     return res.json({ success: true, message: 'Retrying failed emails', enqueuedCount: result.enqueuedCount });
@@ -165,7 +183,16 @@ router.post('/batches/:id/send/retry-failed', async (req: AuthenticatedRequest, 
 router.post('/recipients/:rid/send', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const { confirm } = req.body;
-    const recipient = (await db.prepare('SELECT * FROM recipient WHERE id = ?').get(req.params.rid)) as any;
+    const recipient = (await db
+      .prepare(
+        `
+      SELECT r.*
+      FROM recipient r
+      JOIN batch b ON r.batch_id = b.id
+      WHERE r.id = ? AND b.user_id = ?
+    `
+      )
+      .get(req.params.rid, req.user!.id)) as any;
     if (!recipient) {
       throw new AppError('NOT_FOUND', 'Recipient not found', 404);
     }
@@ -183,6 +210,10 @@ router.post('/recipients/:rid/send', async (req: AuthenticatedRequest, res: Resp
 
 router.get('/batches/:id/send/progress', async (req: AuthenticatedRequest, res: Response) => {
   const batchId = req.params.id;
+  const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(batchId, req.user!.id);
+  if (!batch) {
+    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Batch not found' } });
+  }
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -209,6 +240,10 @@ router.get('/batches/:id/send/progress', async (req: AuthenticatedRequest, res: 
 
 router.get('/batches/:id/send/summary', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     const summary = await getBatchSendSummary(req.params.id);
     return res.json(summary);
   } catch (err) {
@@ -218,6 +253,10 @@ router.get('/batches/:id/send/summary', async (req: AuthenticatedRequest, res: R
 
 router.get('/batches/:id/logs', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const batch = await db.prepare('SELECT id FROM batch WHERE id = ? AND user_id = ?').get(req.params.id, req.user!.id);
+    if (!batch) {
+      throw new AppError('NOT_FOUND', 'Batch not found', 404);
+    }
     const logs = await db.prepare('SELECT * FROM send_log WHERE batch_id = ? ORDER BY created_at DESC LIMIT 500').all(req.params.id);
     return res.json(logs);
   } catch (err) {

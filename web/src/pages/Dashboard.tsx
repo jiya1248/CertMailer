@@ -21,12 +21,13 @@ import {
 } from 'lucide-react';
 
 interface DashboardProps {
+  user?: { id: string; name: string; email: string };
   onSelectBatch: (batchId: string) => void;
   onNavigateToMailer?: () => void;
   showToast: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, onNavigateToMailer, showToast }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ user, onSelectBatch, onNavigateToMailer, showToast }) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -124,6 +125,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ onSelectBatch, onNavigateT
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-fadeIn">
+      {user && (
+        <div className="clean-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+              Welcome back, {user.name}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Personal workspace ({user.email}) — manage your certificate batches &amp; delivery reports
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Metrics Row */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
         {/* Total Recipients */}

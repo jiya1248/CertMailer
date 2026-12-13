@@ -1,5 +1,3 @@
-import nodemailer from 'nodemailer';
-import fs from 'fs';
 import { renderTemplate } from './templateEngine';
 import { AttachmentItem } from './attachmentManager';
 import { sendGenericMailMessage } from '../../server/services/mailer.service';
@@ -46,27 +44,33 @@ export interface CampaignState {
   completedAt?: string;
 }
 
-// In-memory campaign active controller
-const activeCampaigns = new Map<string, { state: CampaignState; pauseRequested: boolean; cancelRequested: boolean }>();
+// In-memory campaign active controller keyed by `${userId}:${campaignId}`
+const activeCampaigns = new Map<
+  string,
+  { state: CampaignState; pauseRequested: boolean; cancelRequested: boolean }
+>();
 
-export function isCampaignActive(campaignId: string): boolean {
-  const item = activeCampaigns.get(campaignId);
+function campaignKey(userId: string, campaignId: string): string {
+  return `${userId}:${campaignId}`;
+}
+
+export function isCampaignActive(userId: string, campaignId: string): boolean {
+  const item = activeCampaigns.get(campaignKey(userId, campaignId));
   return Boolean(item && item.state.status === 'running');
 }
 
-export async function getCampaignState(campaignId: string): Promise<CampaignState | null> {
-  const item = activeCampaigns.get(campaignId);
+export async function getCampaignState(userId: string, campaignId: string): Promise<CampaignState | null> {
+  const item = activeCampaigns.get(campaignKey(userId, campaignId));
   if (item) {
     return item.state;
   }
 
-  // Fallback to persisted campaign data from storage
-  const stored = await getStoredCampaign(campaignId);
+  const stored = await getStoredCampaign(userId, campaignId);
   if (stored && stored.campaignProgress) {
     const progress: CampaignState = {
       ...stored.campaignProgress,
       id: campaignId,
-      status: stored.status === 'SENDING' ? 'paused' : (stored.campaignProgress.status || stored.status.toLowerCase()),
+      status: stored.status === 'SENDING' ? 'paused' : stored.campaignProgress.status || stored.status.toLowerCase(),
     };
     return progress;
   }
@@ -74,40 +78,41 @@ export async function getCampaignState(campaignId: string): Promise<CampaignStat
   return null;
 }
 
-export async function pauseCampaign(campaignId: string): Promise<boolean> {
-  const item = activeCampaigns.get(campaignId);
+export async function pauseCampaign(userId: string, campaignId: string): Promise<boolean> {
+  const item = activeCampaigns.get(campaignKey(userId, campaignId));
   if (item && item.state.status === 'running') {
     item.pauseRequested = true;
     item.state.status = 'paused';
-    await updateStoredCampaign(campaignId, { status: 'PAUSED', campaignProgress: item.state });
+    await updateStoredCampaign(userId, campaignId, { status: 'PAUSED', campaignProgress: item.state });
     return true;
   }
   return false;
 }
 
-export async function resumeCampaign(campaignId: string): Promise<boolean> {
-  const item = activeCampaigns.get(campaignId);
+export async function resumeCampaign(userId: string, campaignId: string): Promise<boolean> {
+  const item = activeCampaigns.get(campaignKey(userId, campaignId));
   if (item && item.state.status === 'paused') {
     item.pauseRequested = false;
     item.state.status = 'running';
-    await updateStoredCampaign(campaignId, { status: 'SENDING', campaignProgress: item.state });
+    await updateStoredCampaign(userId, campaignId, { status: 'SENDING', campaignProgress: item.state });
     return true;
   }
   return false;
 }
 
-export async function cancelCampaign(campaignId: string): Promise<boolean> {
-  const item = activeCampaigns.get(campaignId);
+export async function cancelCampaign(userId: string, campaignId: string): Promise<boolean> {
+  const item = activeCampaigns.get(campaignKey(userId, campaignId));
   if (item) {
     item.cancelRequested = true;
     item.state.status = 'cancelled';
-    await updateStoredCampaign(campaignId, { status: 'FAILED', campaignProgress: item.state });
+    await updateStoredCampaign(userId, campaignId, { status: 'FAILED', campaignProgress: item.state });
     return true;
   }
   return false;
 }
 
 export async function sendTestEmail(params: {
+  userId: string;
   testRecipientEmail: string;
   sender?: CampaignSenderConfig;
   subjectTemplate: string;
@@ -132,6 +137,7 @@ export async function sendTestEmail(params: {
   }));
 
   const info = await sendGenericMailMessage({
+    userId: params.userId,
     toEmail: cleanedEmail,
     subject: `[TEST] ${renderedSubject}`,
     bodyText: renderedBody,
@@ -144,6 +150,7 @@ export async function sendTestEmail(params: {
 }
 
 export async function launchCampaign(params: {
+  userId: string;
   campaignId: string;
   recipients: RecipientRecord[];
   sender: CampaignSenderConfig;
@@ -154,18 +161,17 @@ export async function launchCampaign(params: {
   delayMs?: number;
   skipAlreadySent?: boolean;
 }) {
-  const campaignId = params.campaignId;
+  const { userId, campaignId } = params;
+  const key = campaignKey(userId, campaignId);
   const delayMs = Math.max(20, typeof params.delayMs === 'number' ? params.delayMs : 100);
 
-  // Clean and normalize all recipient records
   const normalizedRecipients = params.recipients.map((r) => ({
     ...r,
     email: normalizeEmail(r.email),
     name: r.name || r.email.split('@')[0],
   }));
 
-  // Check if there is an existing campaign state to resume
-  const stored = await getStoredCampaign(campaignId);
+  const stored = await getStoredCampaign(userId, campaignId);
   const existingLogs: LogEntry[] = (stored?.campaignProgress?.logs || []).map((l: any) => ({
     ...l,
     recipientEmail: normalizeEmail(l.recipientEmail),
@@ -178,14 +184,15 @@ export async function launchCampaign(params: {
   let recipientsToProcess: RecipientRecord[] = [];
 
   if (params.skipAlreadySent !== false && sentEmailSet.size > 0) {
-    // Only process recipients who haven't successfully received an email yet
     recipientsToProcess = normalizedRecipients.filter((r) => !sentEmailSet.has(r.email.toLowerCase()));
   } else {
     recipientsToProcess = normalizedRecipients;
   }
 
   const initialSent = sentEmailSet.size;
-  const initialFailed = existingLogs.filter((l) => l.status === 'failed' && !sentEmailSet.has(l.recipientEmail.toLowerCase())).length;
+  const initialFailed = existingLogs.filter(
+    (l) => l.status === 'failed' && !sentEmailSet.has(l.recipientEmail.toLowerCase())
+  ).length;
   const totalRecipientsCount = Math.max(normalizedRecipients.length, initialSent + recipientsToProcess.length);
 
   const state: CampaignState = {
@@ -200,10 +207,9 @@ export async function launchCampaign(params: {
   };
 
   const campaignControl = { state, pauseRequested: false, cancelRequested: false };
-  activeCampaigns.set(campaignId, campaignControl);
+  activeCampaigns.set(key, campaignControl);
 
-  // Immediately persist initial running state
-  await updateStoredCampaign(campaignId, {
+  await updateStoredCampaign(userId, campaignId, {
     status: state.status === 'completed' ? 'COMPLETED' : 'SENDING',
     sentCount: state.sent,
     failedCount: state.failed,
@@ -217,7 +223,6 @@ export async function launchCampaign(params: {
     return state;
   }
 
-  // Background dispatch loop
   const dispatchPromise = (async () => {
     const mailAttachments = (params.attachments || []).map((att) => ({
       filename: att.originalName,
@@ -259,6 +264,7 @@ export async function launchCampaign(params: {
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
           const info = await sendGenericMailMessage({
+            userId,
             toEmail: rec.email,
             subject: personalizedSubject,
             bodyText: personalizedBody,
@@ -302,8 +308,7 @@ export async function launchCampaign(params: {
         });
       }
 
-      // Persist progress on EVERY recipient send
-      await updateStoredCampaign(campaignId, {
+      await updateStoredCampaign(userId, campaignId, {
         status: 'SENDING',
         sentCount: state.sent,
         failedCount: state.failed,
@@ -312,7 +317,6 @@ export async function launchCampaign(params: {
         lastSentAt: new Date().toISOString(),
       });
 
-      // Throttle delay between messages
       if (i < recipientsToProcess.length - 1) {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
@@ -323,8 +327,7 @@ export async function launchCampaign(params: {
     }
     state.completedAt = new Date().toISOString();
 
-    // Final persistence
-    await updateStoredCampaign(campaignId, {
+    await updateStoredCampaign(userId, campaignId, {
       status: state.status === 'cancelled' ? 'FAILED' : 'COMPLETED',
       sentCount: state.sent,
       failedCount: state.failed,
@@ -333,17 +336,17 @@ export async function launchCampaign(params: {
       lastSentAt: new Date().toISOString(),
     });
 
-    activeCampaigns.delete(campaignId);
+    activeCampaigns.delete(key);
   })().catch(async (err) => {
     state.status = 'failed';
     console.error('Unhandled campaign dispatch error:', err);
-    await updateStoredCampaign(campaignId, {
+    await updateStoredCampaign(userId, campaignId, {
       status: 'FAILED',
       sentCount: state.sent,
       failedCount: state.failed,
       campaignProgress: state,
     });
-    activeCampaigns.delete(campaignId);
+    activeCampaigns.delete(key);
   });
 
   if (isVercel) {

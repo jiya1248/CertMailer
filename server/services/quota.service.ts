@@ -1,8 +1,5 @@
 import { db } from '../db/connection';
 import { env } from '../config/env';
-import { storageService } from './storage.service';
-
-const CAMPAIGNS_STORAGE_KEY = 'mailer_campaigns.json';
 
 export interface StoredMailerCampaign {
   id: string;
@@ -17,23 +14,38 @@ export interface StoredMailerCampaign {
   lastSentAt?: string;
 }
 
-export async function loadStoredMailerCampaigns(): Promise<StoredMailerCampaign[]> {
+export async function loadStoredMailerCampaigns(userId: string): Promise<StoredMailerCampaign[]> {
   try {
-    if (await storageService.exists(CAMPAIGNS_STORAGE_KEY)) {
-      const buf = await storageService.getObjectBuffer(CAMPAIGNS_STORAGE_KEY);
-      const parsed = JSON.parse(buf.toString('utf-8'));
-      if (Array.isArray(parsed)) return parsed;
-      if (parsed && Array.isArray(parsed.campaigns)) return parsed.campaigns;
-    }
+    const rows = ((await db
+      .prepare(
+        `
+      SELECT id, name, tag, status, total_recipients, sent_count, failed_count,
+             attachments_count, created_at, last_sent_at
+      FROM mailer_campaign
+      WHERE user_id = ?
+      ORDER BY created_at DESC
+    `
+      )
+      .all(userId)) || []) as any[];
+
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      tag: r.tag,
+      status: r.status,
+      totalRecipients: Number(r.total_recipients || 0),
+      sentCount: Number(r.sent_count || 0),
+      failedCount: Number(r.failed_count || 0),
+      attachmentsCount: Number(r.attachments_count || 0),
+      createdAt: r.created_at,
+      lastSentAt: r.last_sent_at,
+    }));
   } catch (err) {
     console.error('Failed to load mailer campaigns:', err);
+    return [];
   }
-  return [];
 }
 
-/**
- * Returns current date string in YYYY-MM-DD based on local/system time
- */
 export function getCurrentDateStr(): string {
   const d = new Date();
   const year = d.getFullYear();
@@ -42,28 +54,31 @@ export function getCurrentDateStr(): string {
   return `${year}-${month}-${day}`;
 }
 
-/**
- * Checks email account and resets sent_today if date changed, or keeps it synced with actual sends today
- */
-export async function syncAndResetDailyQuota() {
+export async function syncAndResetDailyQuota(userId: string) {
   try {
-    const account = (await db.prepare('SELECT * FROM email_account LIMIT 1').get()) as any;
+    const account = (await db
+      .prepare('SELECT * FROM email_account WHERE user_id = ? LIMIT 1')
+      .get(userId)) as any;
     if (!account) return null;
 
     const todayStr = getCurrentDateStr();
     const utcDateStr = new Date().toISOString().slice(0, 10);
 
-    // Count CertMailer sends today (checking both local date and UTC date to be robust)
-    const certTodayRow = (await db.prepare(`
-      SELECT COUNT(*) as count 
-      FROM recipient 
-      WHERE email_status = 'SENT' 
-        AND (substr(sent_at, 1, 10) = ? OR substr(sent_at, 1, 10) = ?)
-    `).get(todayStr, utcDateStr)) as any;
+    const certTodayRow = (await db
+      .prepare(
+        `
+      SELECT COUNT(*) as count
+      FROM recipient r
+      JOIN batch b ON r.batch_id = b.id
+      WHERE b.user_id = ?
+        AND r.email_status = 'SENT'
+        AND (substr(r.sent_at, 1, 10) = ? OR substr(r.sent_at, 1, 10) = ?)
+    `
+      )
+      .get(userId, todayStr, utcDateStr)) as any;
     const certTodaySent = Number(certTodayRow?.count || 0);
 
-    // Count MailerAutomation sends today
-    const mailerCampaigns = await loadStoredMailerCampaigns();
+    const mailerCampaigns = await loadStoredMailerCampaigns(userId);
     let mailerTodaySent = 0;
     for (const c of mailerCampaigns) {
       const sentDate = (c.lastSentAt || c.createdAt || '').slice(0, 10);
@@ -74,13 +89,16 @@ export async function syncAndResetDailyQuota() {
 
     const actualSentToday = certTodaySent + mailerTodaySent;
 
-    // If quota_reset_at is missing or different, or sent_today is out of sync, update it
     if (account.quota_reset_at !== todayStr || account.sent_today !== actualSentToday) {
-      await db.prepare(`
-        UPDATE email_account 
-        SET sent_today = ?, quota_reset_at = ? 
-        WHERE id = ?
-      `).run(actualSentToday, todayStr, account.id);
+      await db
+        .prepare(
+          `
+        UPDATE email_account
+        SET sent_today = ?, quota_reset_at = ?
+        WHERE id = ? AND user_id = ?
+      `
+        )
+        .run(actualSentToday, todayStr, account.id, userId);
       account.sent_today = actualSentToday;
       account.quota_reset_at = todayStr;
     }
@@ -92,47 +110,57 @@ export async function syncAndResetDailyQuota() {
   }
 }
 
-/**
- * Aggregates complete analytics across both CertMailer and MailerAutomation
- */
-export async function getCombinedAnalytics() {
-  // Ensure daily quota is synchronized
-  const account = await syncAndResetDailyQuota();
+export async function getCombinedAnalytics(userId: string) {
+  const account = await syncAndResetDailyQuota(userId);
   const dailyQuotaLimit = Number(account?.daily_quota || env.DEFAULT_DAILY_QUOTA || 450);
 
   const todayStr = getCurrentDateStr();
   const utcDateStr = new Date().toISOString().slice(0, 10);
 
-  // 1. CertMailer Batches and Recipients
-  const batches = ((await db.prepare(`
+  const batches = ((await db
+    .prepare(
+      `
     SELECT b.*,
       COUNT(r.id) as total_recipients,
       SUM(CASE WHEN r.email_status = 'SENT' THEN 1 ELSE 0 END) as sent_recipients,
       SUM(CASE WHEN r.email_status = 'FAILED' THEN 1 ELSE 0 END) as failed_recipients
     FROM batch b
     LEFT JOIN recipient r ON b.id = r.batch_id
+    WHERE b.user_id = ?
     GROUP BY b.id
     ORDER BY b.created_at DESC
-  `).all()) || []) as any[];
+  `
+    )
+    .all(userId)) || []) as any[];
 
-  const certTotals = (await db.prepare(`
-    SELECT 
-      COUNT(*) as totalRecipients,
-      SUM(CASE WHEN email_status = 'SENT' THEN 1 ELSE 0 END) as sentCount,
-      SUM(CASE WHEN email_status = 'FAILED' THEN 1 ELSE 0 END) as failedCount
-    FROM recipient
-  `).get()) as any;
+  const certTotals = (await db
+    .prepare(
+      `
+    SELECT
+      COUNT(r.id) as totalRecipients,
+      SUM(CASE WHEN r.email_status = 'SENT' THEN 1 ELSE 0 END) as sentCount,
+      SUM(CASE WHEN r.email_status = 'FAILED' THEN 1 ELSE 0 END) as failedCount
+    FROM recipient r
+    JOIN batch b ON r.batch_id = b.id
+    WHERE b.user_id = ?
+  `
+    )
+    .get(userId)) as any;
 
-  const certDailyRows = ((await db.prepare(`
-    SELECT substr(sent_at, 1, 10) as date, count(*) as count
-    FROM recipient
-    WHERE email_status = 'SENT' AND sent_at IS NOT NULL
-    GROUP BY substr(sent_at, 1, 10)
+  const certDailyRows = ((await db
+    .prepare(
+      `
+    SELECT substr(r.sent_at, 1, 10) as date, count(*) as count
+    FROM recipient r
+    JOIN batch b ON r.batch_id = b.id
+    WHERE b.user_id = ? AND r.email_status = 'SENT' AND r.sent_at IS NOT NULL
+    GROUP BY substr(r.sent_at, 1, 10)
     ORDER BY date DESC
-  `).all()) || []) as any[];
+  `
+    )
+    .all(userId)) || []) as any[];
 
-  // 2. Mailer Automation Campaigns
-  const mailerCampaigns = await loadStoredMailerCampaigns();
+  const mailerCampaigns = await loadStoredMailerCampaigns(userId);
 
   let mailerLifetimeSent = 0;
   let mailerLifetimeRecipients = 0;
@@ -160,17 +188,22 @@ export async function getCombinedAnalytics() {
     }
   }
 
-  // 3. Combined Calculations
-  const certLifetimeSent = Number(certTotals?.sentCount || 0);
-  const certLifetimeRecipients = Number(certTotals?.totalRecipients || 0);
-  const certLifetimeFailed = Number(certTotals?.failedCount || 0);
+  const certLifetimeSent = Number(certTotals?.sentCount || certTotals?.sentcount || 0);
+  const certLifetimeRecipients = Number(certTotals?.totalRecipients || certTotals?.totalrecipients || 0);
+  const certLifetimeFailed = Number(certTotals?.failedCount || certTotals?.failedcount || 0);
 
-  const certTodayRow = (await db.prepare(`
-    SELECT COUNT(*) as count 
-    FROM recipient 
-    WHERE email_status = 'SENT' 
-      AND (substr(sent_at, 1, 10) = ? OR substr(sent_at, 1, 10) = ?)
-  `).get(todayStr, utcDateStr)) as any;
+  const certTodayRow = (await db
+    .prepare(
+      `
+    SELECT COUNT(*) as count
+    FROM recipient r
+    JOIN batch b ON r.batch_id = b.id
+    WHERE b.user_id = ?
+      AND r.email_status = 'SENT'
+      AND (substr(r.sent_at, 1, 10) = ? OR substr(r.sent_at, 1, 10) = ?)
+  `
+    )
+    .get(userId, todayStr, utcDateStr)) as any;
   const certTodaySent = Number(certTodayRow?.count || 0);
 
   const combinedLifetimeSent = certLifetimeSent + mailerLifetimeSent;
@@ -181,7 +214,6 @@ export async function getCombinedAnalytics() {
   const todayRemainingQuota = Math.max(0, dailyQuotaLimit - combinedTodaySent);
   const todayUsagePercent = Math.min(100, Math.round((combinedTodaySent / dailyQuotaLimit) * 100));
 
-  // 4. Daily History Table (Combining all dates)
   const allDatesSet = new Set<string>();
   const certDailyMap: Record<string, number> = {};
   for (const row of certDailyRows) {
@@ -193,7 +225,6 @@ export async function getCombinedAnalytics() {
   for (const date of Object.keys(mailerDailyMap)) {
     allDatesSet.add(date);
   }
-  // Ensure today is always present in daily history
   allDatesSet.add(todayStr);
 
   const sortedDates = Array.from(allDatesSet).sort((a, b) => b.localeCompare(a));
@@ -212,7 +243,7 @@ export async function getCombinedAnalytics() {
       date: d,
       isToday: d === todayStr || d === utcDateStr,
       certMailerCount: certCount,
-      mailerCount: mailerCount,
+      mailerCount,
       totalCount,
       dailyQuota: dailyQuotaLimit,
       remainingQuota: remaining,
@@ -221,10 +252,8 @@ export async function getCombinedAnalytics() {
     };
   });
 
-  // 5. Today's Dispatches (Specific for the Today Column/Panel)
   const todayDispatches: any[] = [];
 
-  // Mailer Campaigns for today
   for (const c of mailerCampaigns) {
     const d = (c.lastSentAt || c.createdAt || '').slice(0, 10);
     if (d === todayStr || d === utcDateStr) {
@@ -243,15 +272,18 @@ export async function getCombinedAnalytics() {
     }
   }
 
-  // CertMailer Batches with activity today
   for (const b of batches) {
     const bDate = (b.updated_at || b.created_at || '').slice(0, 10);
-    const hasTodaySent = (await db.prepare(`
-      SELECT COUNT(*) as count 
-      FROM recipient 
-      WHERE batch_id = ? AND email_status = 'SENT' 
+    const hasTodaySent = (await db
+      .prepare(
+        `
+      SELECT COUNT(*) as count
+      FROM recipient
+      WHERE batch_id = ? AND email_status = 'SENT'
         AND (substr(sent_at, 1, 10) = ? OR substr(sent_at, 1, 10) = ?)
-    `).get(b.id, todayStr, utcDateStr)) as any;
+    `
+      )
+      .get(b.id, todayStr, utcDateStr)) as any;
 
     const todayBatchSent = Number(hasTodaySent?.count || 0);
     if (todayBatchSent > 0 || bDate === todayStr) {
@@ -270,10 +302,8 @@ export async function getCombinedAnalytics() {
     }
   }
 
-  // Sort today's dispatches newest first
   todayDispatches.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
-  // 6. All Dispatches (Unified List across both systems)
   const allDispatches: any[] = [];
 
   for (const b of batches) {

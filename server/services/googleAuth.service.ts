@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { google } from 'googleapis';
 import { env } from '../config/env';
 import { db } from '../db/connection';
@@ -26,16 +27,17 @@ export function getOAuth2Client() {
   );
 }
 
-export function generateGoogleAuthUrl(): string {
+export function generateGoogleAuthUrl(state?: string): string {
   const oauth2Client = getOAuth2Client();
   return oauth2Client.generateAuthUrl({
     access_type: 'offline',
     scope: SCOPES,
     prompt: 'consent',
+    state,
   });
 }
 
-export async function handleGoogleOAuthCallback(code: string) {
+export async function handleGoogleOAuthCallback(code: string, userId: string) {
   const oauth2Client = getOAuth2Client();
   const { tokens } = await oauth2Client.getToken(code);
   oauth2Client.setCredentials(tokens);
@@ -50,17 +52,17 @@ export async function handleGoogleOAuthCallback(code: string) {
     throw new AppError('OAUTH_EMAIL_FETCH_FAILED', 'Failed to retrieve email address from Google Account profile.', 400);
   }
 
-  const accountId = 'default_account';
   const accessTokenEnc = tokens.access_token ? encryptPassword(tokens.access_token) : null;
   const refreshTokenEnc = tokens.refresh_token ? encryptPassword(tokens.refresh_token) : null;
   const tokenExpiry = tokens.expiry_date || Date.now() + 3600 * 1000;
 
-  const existing = (await db.prepare('SELECT * FROM email_account WHERE id = ?').get(accountId)) as any;
+  const existing = (await db.prepare('SELECT * FROM email_account WHERE user_id = ? LIMIT 1').get(userId)) as any;
 
   if (existing) {
-    // If refresh_token was not returned (e.g. re-auth), preserve existing encrypted refresh token
     const finalRefreshTokenEnc = refreshTokenEnc || existing.refresh_token_enc;
-    await db.prepare(`
+    await db
+      .prepare(
+        `
       UPDATE email_account
       SET provider = 'gmail_oauth',
           from_email = ?,
@@ -71,18 +73,25 @@ export async function handleGoogleOAuthCallback(code: string) {
           token_expiry = ?,
           is_verified = 1,
           last_verified_at = datetime('now')
-      WHERE id = ?
-    `).run(email, name, email, accessTokenEnc, finalRefreshTokenEnc, tokenExpiry, accountId);
+      WHERE id = ? AND user_id = ?
+    `
+      )
+      .run(email, name, email, accessTokenEnc, finalRefreshTokenEnc, tokenExpiry, existing.id, userId);
   } else {
-    await db.prepare(`
+    const accountId = crypto.randomUUID();
+    await db
+      .prepare(
+        `
       INSERT INTO email_account (
-        id, provider, from_email, from_name, google_email,
+        id, user_id, provider, from_email, from_name, google_email,
         access_token_enc, refresh_token_enc, token_expiry,
         is_verified, last_verified_at, daily_quota
       ) VALUES (
-        ?, 'gmail_oauth', ?, ?, ?, ?, ?, ?, 1, datetime('now'), ?
+        ?, ?, 'gmail_oauth', ?, ?, ?, ?, ?, ?, 1, datetime('now'), ?
       )
-    `).run(accountId, email, name, email, accessTokenEnc, refreshTokenEnc, tokenExpiry, env.DEFAULT_DAILY_QUOTA);
+    `
+      )
+      .run(accountId, userId, email, name, email, accessTokenEnc, refreshTokenEnc, tokenExpiry, env.DEFAULT_DAILY_QUOTA);
   }
 
   return {
@@ -94,7 +103,11 @@ export async function handleGoogleOAuthCallback(code: string) {
 
 export async function getValidOAuth2Client(account: any) {
   if (!account || account.provider !== 'gmail_oauth') {
-    throw new AppError('EMAIL_ACCOUNT_NOT_CONNECTED', 'Sender email account is not connected. Please connect Google Gmail in Settings.', 400);
+    throw new AppError(
+      'EMAIL_ACCOUNT_NOT_CONNECTED',
+      'Sender email account is not connected. Please connect Google Gmail in Settings.',
+      400
+    );
   }
 
   const oauth2Client = getOAuth2Client();
@@ -102,7 +115,11 @@ export async function getValidOAuth2Client(account: any) {
   const refreshToken = account.refresh_token_enc ? decryptPassword(account.refresh_token_enc) : '';
 
   if (!refreshToken && !accessToken) {
-    throw new AppError('OAUTH_TOKENS_MISSING', 'Google OAuth tokens are missing or invalid. Please reconnect your Google account in Settings.', 400);
+    throw new AppError(
+      'OAUTH_TOKENS_MISSING',
+      'Google OAuth tokens are missing or invalid. Please reconnect your Google account in Settings.',
+      400
+    );
   }
 
   oauth2Client.setCredentials({
@@ -111,22 +128,31 @@ export async function getValidOAuth2Client(account: any) {
     expiry_date: account.token_expiry,
   });
 
-  // Check if access token is expired or expiring within 60 seconds
   if (account.token_expiry && account.token_expiry < Date.now() + 60000 && refreshToken) {
     try {
       const { credentials } = await oauth2Client.refreshAccessToken();
-      const newAccessTokenEnc = credentials.access_token ? encryptPassword(credentials.access_token) : account.access_token_enc;
+      const newAccessTokenEnc = credentials.access_token
+        ? encryptPassword(credentials.access_token)
+        : account.access_token_enc;
       const newExpiry = credentials.expiry_date || Date.now() + 3600 * 1000;
 
-      await db.prepare(`
+      await db
+        .prepare(
+          `
         UPDATE email_account
         SET access_token_enc = ?, token_expiry = ?
         WHERE id = ?
-      `).run(newAccessTokenEnc, newExpiry, account.id);
+      `
+        )
+        .run(newAccessTokenEnc, newExpiry, account.id);
 
       oauth2Client.setCredentials(credentials);
     } catch (err: any) {
-      throw new AppError('OAUTH_REFRESH_FAILED', `Failed to refresh Google OAuth token: ${err.message}. Please reconnect your Google account.`, 401);
+      throw new AppError(
+        'OAUTH_REFRESH_FAILED',
+        `Failed to refresh Google OAuth token: ${err.message}. Please reconnect your Google account.`,
+        401
+      );
     }
   }
 

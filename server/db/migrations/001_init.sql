@@ -3,11 +3,18 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
   name TEXT NOT NULL,
-  created_at TEXT DEFAULT (datetime('now'))
+  email_verified INTEGER NOT NULL DEFAULT 0,
+  verification_token TEXT,
+  verification_token_expires TEXT,
+  reset_token TEXT,
+  reset_token_expires TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS email_account (
   id TEXT PRIMARY KEY,
+  user_id TEXT UNIQUE REFERENCES users(id) ON DELETE CASCADE,
   from_email TEXT NOT NULL,
   from_name TEXT NOT NULL,
   reply_to TEXT,
@@ -31,6 +38,7 @@ CREATE TABLE IF NOT EXISTS email_account (
 
 CREATE TABLE IF NOT EXISTS batch (
   id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   event_name TEXT,
   status TEXT NOT NULL DEFAULT 'DRAFT',
@@ -110,3 +118,21 @@ CREATE TABLE IF NOT EXISTS send_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_send_log_batch ON send_log(batch_id, created_at);
+
+CREATE TABLE IF NOT EXISTS mailer_campaign (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  tag TEXT DEFAULT 'Email Pipeline',
+  status TEXT NOT NULL DEFAULT 'DRAFT',
+  total_recipients INTEGER NOT NULL DEFAULT 0,
+  sent_count INTEGER NOT NULL DEFAULT 0,
+  failed_count INTEGER NOT NULL DEFAULT 0,
+  attachments_count INTEGER NOT NULL DEFAULT 0,
+  payload TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT DEFAULT (datetime('now')),
+  last_sent_at TEXT,
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_mailer_campaign_user_id ON mailer_campaign(user_id, created_at);

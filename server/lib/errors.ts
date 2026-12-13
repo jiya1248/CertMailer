@@ -21,7 +21,8 @@ export type ErrorCode =
   | 'RECIPIENT_REJECTED'
   | 'INTERNAL'
   | 'UNAUTHORIZED'
-  | 'FORBIDDEN';
+  | 'FORBIDDEN'
+  | 'CONFLICT';
 
 export class AppError extends Error {
   public readonly code: ErrorCode;

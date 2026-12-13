@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import crypto from 'crypto';
 import { google } from 'googleapis';
 import { db } from '../db/connection';
 import { decryptPassword } from './crypto.service';
@@ -9,6 +10,7 @@ import { env } from '../config/env';
 
 export interface EmailAccountConfig {
   id: string;
+  user_id?: string;
   provider: 'gmail_oauth' | 'smtp';
   from_email: string;
   from_name: string;
@@ -73,6 +75,7 @@ export function createTransporter(account: EmailAccountConfig) {
 }
 
 export async function verifyAndSaveEmailAccount(
+  userId: string,
   fromEmail: string,
   fromName: string,
   replyTo: string | undefined,
@@ -83,8 +86,13 @@ export async function verifyAndSaveEmailAccount(
   const cleanedPassword = smtpPasswordPlain.trim().replace(/\s+/g, '');
   const encryptedPassword = encryptPassword(cleanedPassword);
 
-  const accountId = 'default_account';
-  const existing = (await db.prepare('SELECT * FROM email_account WHERE id = ?').get(accountId)) as EmailAccountConfig | undefined;
+  const existing = (await db
+    .prepare('SELECT * FROM email_account WHERE user_id = ? LIMIT 1')
+    .get(userId)) as EmailAccountConfig | undefined;
+  const accountId = existing?.id || crypto.randomUUID();
+  const userRow = (await db.prepare('SELECT email, name FROM users WHERE id = ?').get(userId)) as any;
+  const probeTarget = userRow?.email || fromEmail;
+  const probeRecipientName = userRow?.name || fromName;
 
   const tempAccount: EmailAccountConfig = {
     id: accountId,
@@ -113,9 +121,9 @@ export async function verifyAndSaveEmailAccount(
   try {
     await transporter.sendMail({
       from: `"${fromName}" <${fromEmail}>`,
-      to: env.ADMIN_EMAIL,
+      to: probeTarget,
       subject: 'CertMailer - Email Account Verification Probe',
-      text: `Hello ${env.ADMIN_NAME},\n\nThis is an automated probe email from CertMailer confirming that your Gmail App Password SMTP account setup for "${fromEmail}" is working correctly.\n\nDate: ${new Date().toISOString()}`,
+      text: `Hello ${probeRecipientName},\n\nThis is an automated probe email from CertMailer confirming that your Gmail App Password SMTP account setup for "${fromEmail}" is working correctly.\n\nDate: ${new Date().toISOString()}`,
     });
   } catch (err: any) {
     throw new AppError('SMTP_AUTH_FAILED', `Failed to send probe verification email: ${err.message}`, 400);
@@ -126,22 +134,22 @@ export async function verifyAndSaveEmailAccount(
       UPDATE email_account
       SET provider = 'smtp', from_email = ?, from_name = ?, reply_to = ?, smtp_user = ?,
           smtp_password_enc = ?, is_verified = 1, last_verified_at = datetime('now')
-      WHERE id = ?
-    `).run(fromEmail, fromName, replyTo || null, smtpUser, encryptedPassword, accountId);
+      WHERE id = ? AND user_id = ?
+    `).run(fromEmail, fromName, replyTo || null, smtpUser, encryptedPassword, accountId, userId);
   } else {
     await db.prepare(`
       INSERT INTO email_account (
-        id, provider, from_email, from_name, reply_to, smtp_host, smtp_port, smtp_secure,
+        id, user_id, provider, from_email, from_name, reply_to, smtp_host, smtp_port, smtp_secure,
         smtp_user, smtp_password_enc, is_verified, last_verified_at, daily_quota
       ) VALUES (
-        ?, 'smtp', ?, ?, ?, 'smtp.gmail.com', 465, 1, ?, ?, 1, datetime('now'), ?
+        ?, ?, 'smtp', ?, ?, ?, 'smtp.gmail.com', 465, 1, ?, ?, 1, datetime('now'), ?
       )
-    `).run(accountId, fromEmail, fromName, replyTo || null, smtpUser, encryptedPassword, env.DEFAULT_DAILY_QUOTA);
+    `).run(accountId, userId, fromEmail, fromName, replyTo || null, smtpUser, encryptedPassword, env.DEFAULT_DAILY_QUOTA);
   }
 
   return {
     success: true,
-    message: `Probe email sent to ${env.ADMIN_EMAIL}. Account verified successfully.`,
+    message: `Probe email sent to ${probeTarget}. Account verified successfully.`,
   };
 }
 
@@ -238,6 +246,7 @@ export async function sendMailMessage(
 }
 
 export interface GenericMailParams {
+  userId: string;
   toEmail: string;
   subject: string;
   bodyText: string;
@@ -248,7 +257,9 @@ export interface GenericMailParams {
 }
 
 export async function sendGenericMailMessage(params: GenericMailParams): Promise<{ messageId: string; response: string }> {
-  const account = (await db.prepare('SELECT * FROM email_account WHERE is_verified = 1 LIMIT 1').get()) as EmailAccountConfig | undefined;
+  const account = (await db
+    .prepare('SELECT * FROM email_account WHERE user_id = ? AND is_verified = 1 LIMIT 1')
+    .get(params.userId)) as EmailAccountConfig | undefined;
 
   if (!account) {
     throw new AppError(
