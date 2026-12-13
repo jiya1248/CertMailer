@@ -1,6 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import pLimit from 'p-limit';
 import { EventEmitter } from 'events';
 import { db } from '../db/connection';
 import { env, isServerless, isVercel } from '../config/env';
@@ -9,9 +8,6 @@ import { interpolateEmailTemplate } from './emailTemplate.service';
 import { AppError } from '../lib/errors';
 
 export const sendProgressEvents = new EventEmitter();
-
-const concurrency = env.EMAIL_CONCURRENCY || 2;
-const limit = pLimit(concurrency);
 
 // Pause control flags per batch
 const batchPauseFlags = new Map<string, boolean>();
