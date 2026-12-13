@@ -4,6 +4,8 @@ import { storageDir, isServerless } from '../config/env';
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 
 let s3Client: S3Client | null = null;
+let detectedVercelAccess: 'public' | 'private' =
+  process.env.VERCEL_BLOB_ACCESS === 'private' ? 'private' : 'public';
 
 if (process.env.R2_BUCKET_NAME && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY) {
   const endpoint =
@@ -18,6 +20,11 @@ if (process.env.R2_BUCKET_NAME && process.env.R2_ACCESS_KEY_ID && process.env.R2
       secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
     },
   });
+}
+
+function isVercelBlobAvailable(): boolean {
+  if (process.env.NODE_ENV === 'test') return false;
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 }
 
 function isNetlifyBlobsAvailable(): boolean {
@@ -44,9 +51,14 @@ function toStorageKey(keyOrPath: string): string {
   return keyOrPath.replace(/\\/g, '/').replace(/^\/+/, '');
 }
 
+function isBlobAccessMismatchError(err: any): boolean {
+  const msg = String(err?.message || '').toLowerCase();
+  return msg.includes('private store') || msg.includes('public store') || msg.includes('access');
+}
+
 export const storageService = {
   isCloudStorage(): boolean {
-    return (Boolean(s3Client) && Boolean(process.env.R2_BUCKET_NAME)) || isNetlifyBlobsAvailable();
+    return this.isR2Storage() || isVercelBlobAvailable() || isNetlifyBlobsAvailable();
   },
 
   isR2Storage(): boolean {
@@ -54,7 +66,7 @@ export const storageService = {
   },
 
   /**
-   * Uploads a buffer to storage (Cloudflare R2, Netlify Blobs, or local filesystem).
+   * Uploads a buffer to storage (Cloudflare R2, Vercel Blob, Netlify Blobs, or local filesystem).
    * Returns the storage key (cloud) or local full path (local disk).
    */
   async putObject(key: string, body: Buffer, contentType?: string): Promise<string> {
@@ -69,6 +81,31 @@ export const storageService = {
           ContentType: contentType || 'application/octet-stream',
         })
       );
+      return normalizedKey;
+    }
+
+    if (isVercelBlobAvailable()) {
+      const { put } = require('@vercel/blob');
+      try {
+        await put(normalizedKey, body, {
+          access: detectedVercelAccess,
+          allowOverwrite: true,
+          addRandomSuffix: false,
+          contentType: contentType || 'application/octet-stream',
+        });
+      } catch (err: any) {
+        if (isBlobAccessMismatchError(err)) {
+          detectedVercelAccess = detectedVercelAccess === 'public' ? 'private' : 'public';
+          await put(normalizedKey, body, {
+            access: detectedVercelAccess,
+            allowOverwrite: true,
+            addRandomSuffix: false,
+            contentType: contentType || 'application/octet-stream',
+          });
+        } else {
+          throw err;
+        }
+      }
       return normalizedKey;
     }
 
@@ -108,8 +145,30 @@ export const storageService = {
       return Buffer.from(byteArray);
     }
 
+    if (isVercelBlobAvailable()) {
+      if (path.isAbsolute(keyOrPath) && fs.existsSync(keyOrPath)) {
+        return fs.readFileSync(keyOrPath);
+      }
+      const { get } = require('@vercel/blob');
+      let result: any;
+      try {
+        result = await get(key, { access: detectedVercelAccess, useCache: false });
+      } catch (err: any) {
+        if (isBlobAccessMismatchError(err)) {
+          detectedVercelAccess = detectedVercelAccess === 'public' ? 'private' : 'public';
+          result = await get(key, { access: detectedVercelAccess, useCache: false });
+        } else {
+          throw err;
+        }
+      }
+      if (!result || !result.stream) {
+        throw new Error(`Object not found in Vercel Blob: ${key}`);
+      }
+      const ab = await new Response(result.stream).arrayBuffer();
+      return Buffer.from(ab);
+    }
+
     if (isNetlifyBlobsAvailable()) {
-      // Allow reading temporary files created inside os.tmpdir() during upload processing
       if (path.isAbsolute(keyOrPath) && fs.existsSync(keyOrPath)) {
         return fs.readFileSync(keyOrPath);
       }
@@ -141,6 +200,12 @@ export const storageService = {
       return;
     }
 
+    if (isVercelBlobAvailable()) {
+      const { del } = require('@vercel/blob');
+      await del(key);
+      return;
+    }
+
     if (isNetlifyBlobsAvailable()) {
       const store = getNetlifyBlobStore();
       await store.delete(key);
@@ -167,6 +232,16 @@ export const storageService = {
             Key: key,
           })
         );
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    if (isVercelBlobAvailable()) {
+      try {
+        const { head } = require('@vercel/blob');
+        await head(key);
         return true;
       } catch {
         return false;

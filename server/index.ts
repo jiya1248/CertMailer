@@ -6,7 +6,7 @@ import cors from 'cors';
 import pinoHttp from 'pino-http';
 import pino from 'pino';
 
-import { env } from './config/env';
+import { env, isServerless } from './config/env';
 import { initDb, runMigrations } from './db/connection';
 import { errorHandler } from './middleware/errorHandler';
 
@@ -93,11 +93,8 @@ app.use('/api/mailer', mailerRoutes);
 
 // Serve Vite frontend (static dist/web in production, or live Vite dev server in development)
 const frontendDist = path.resolve(__dirname, '../dist/web');
-// When running inside a Netlify Function (AWS Lambda), static assets are served by the CDN
-// and the HTTP server is handled by serverless-http, so skip Vite and app.listen().
-const isServerless = Boolean(
-  process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.LAMBDA_TASK_ROOT || process.env.NETLIFY_DEV
-);
+// When running inside a serverless function (Vercel / Netlify), static assets are served by the CDN
+// and the HTTP server is handled by the platform wrapper, so skip Vite and app.listen().
 if (isServerless) {
   // Nothing to do: the Netlify CDN serves the built frontend from dist/web.
 } else if (env.NODE_ENV === 'production' && fs.existsSync(frontendDist)) {

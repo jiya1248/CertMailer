@@ -21,6 +21,8 @@ const getPostgresConnectionString = (): string | null => {
   if (process.env.NODE_ENV === 'test') return null;
   if (process.env.NETLIFY_DB_URL) return process.env.NETLIFY_DB_URL;
   if (process.env.NETLIFY_DATABASE_URL) return process.env.NETLIFY_DATABASE_URL;
+  if (process.env.POSTGRES_URL) return process.env.POSTGRES_URL;
+  if (process.env.POSTGRES_PRISMA_URL) return process.env.POSTGRES_PRISMA_URL;
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
   try {
     const { getConnectionString } = require('@netlify/database');
@@ -269,10 +271,28 @@ export async function initDb(): Promise<DatabaseAdapter> {
   initPromise = (async () => {
     const pgConnStr = getPostgresConnectionString();
     if (pgConnStr) {
-      const { getDatabase } = require('@netlify/database');
-      const netlifyDb = getDatabase({ connectionString: pgConnStr });
-      pgPool = netlifyDb.pool;
-      console.log('Connected to PostgreSQL via Netlify Database.');
+      if (process.env.NETLIFY_DB_URL || process.env.NETLIFY) {
+        try {
+          const { getDatabase } = require('@netlify/database');
+          const netlifyDb = getDatabase({ connectionString: pgConnStr });
+          pgPool = netlifyDb.pool;
+          console.log('Connected to PostgreSQL via Netlify Database.');
+          return db;
+        } catch {}
+      }
+
+      const { Pool } = require('pg');
+      pgPool = new Pool({
+        connectionString: pgConnStr,
+        max: isServerless ? 3 : 10,
+      });
+      if (process.env.VERCEL || process.env.VERCEL_ENV) {
+        try {
+          const { attachDatabasePool } = require('@vercel/functions');
+          attachDatabasePool(pgPool);
+        } catch {}
+      }
+      console.log('Connected to PostgreSQL database.');
       return db;
     }
 

@@ -3,7 +3,7 @@ import path from 'path';
 import pLimit from 'p-limit';
 import { EventEmitter } from 'events';
 import { db } from '../db/connection';
-import { env, isServerless } from '../config/env';
+import { env, isServerless, isVercel } from '../config/env';
 import { sendMailMessage, EmailAccountConfig } from './mailer.service';
 import { interpolateEmailTemplate } from './emailTemplate.service';
 import { AppError } from '../lib/errors';
@@ -357,12 +357,18 @@ export async function enqueueBatchSend(batchId: string) {
   await db.prepare("UPDATE batch SET status = 'SENDING', updated_at = datetime('now') WHERE id = ?").run(batchId);
 
   const siteUrl = process.env.URL || process.env.DEPLOY_PRIME_URL;
-  if (isServerless && siteUrl) {
+  if (isServerless && !isVercel && siteUrl) {
     await fetch(`${siteUrl}/.netlify/functions/batch-processor-background`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ batchId, mode: 'send' }),
     }).catch((err) => console.error('Failed to trigger Netlify background send:', err));
+  } else if (isVercel) {
+    const task = runChunkLoop(batchId).catch(console.error);
+    try {
+      const { waitUntil } = require('@vercel/functions');
+      waitUntil(task);
+    } catch {}
   } else {
     // Trigger background chunk runner asynchronously
     runChunkLoop(batchId).catch(console.error);
@@ -442,7 +448,7 @@ export async function enqueueBatchCertificatesGeneration(batchId: string) {
   `).all(batchId)) as { id: string }[];
 
   const siteUrl = process.env.URL || process.env.DEPLOY_PRIME_URL;
-  if (isServerless && siteUrl) {
+  if (isServerless && !isVercel && siteUrl) {
     await fetch(`${siteUrl}/.netlify/functions/batch-processor-background`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -451,8 +457,8 @@ export async function enqueueBatchCertificatesGeneration(batchId: string) {
     return { count: recipients.length };
   }
 
-  // Run generation asynchronously locally
-  (async () => {
+  // Run generation asynchronously locally or via waitUntil on Vercel
+  const genTask = (async () => {
     for (const { id } of recipients) {
       try {
         await generateAndSaveRecipientCertificate(batchId, id);
@@ -463,6 +469,13 @@ export async function enqueueBatchCertificatesGeneration(batchId: string) {
       }
     }
   })();
+
+  if (isVercel) {
+    try {
+      const { waitUntil } = require('@vercel/functions');
+      waitUntil(genTask);
+    } catch {}
+  }
 
   return { count: recipients.length };
 }

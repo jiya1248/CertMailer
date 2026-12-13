@@ -3,6 +3,7 @@ dist/
 data/
 storage/
 .netlify/
+.vercel/
 .env
 .env.*
 !.env.example

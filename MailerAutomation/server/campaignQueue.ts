@@ -3,6 +3,7 @@ import fs from 'fs';
 import { renderTemplate } from './templateEngine';
 import { AttachmentItem } from './attachmentManager';
 import { sendGenericMailMessage } from '../../server/services/mailer.service';
+import { isVercel } from '../../server/config/env';
 import { getStoredCampaign, updateStoredCampaign } from './campaignStore';
 import { normalizeEmail } from './fileParser';
 
@@ -217,7 +218,7 @@ export async function launchCampaign(params: {
   }
 
   // Background dispatch loop
-  (async () => {
+  const dispatchPromise = (async () => {
     const mailAttachments = (params.attachments || []).map((att) => ({
       filename: att.originalName,
       path: att.path,
@@ -344,6 +345,13 @@ export async function launchCampaign(params: {
     });
     activeCampaigns.delete(campaignId);
   });
+
+  if (isVercel) {
+    try {
+      const { waitUntil } = require('@vercel/functions');
+      waitUntil(dispatchPromise);
+    } catch {}
+  }
 
   return state;
 }

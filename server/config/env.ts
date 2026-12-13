@@ -5,11 +5,14 @@ import { z } from 'zod';
 
 dotenv.config();
 
+export const isVercel = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+
 export const isServerless = Boolean(
   process.env.AWS_LAMBDA_FUNCTION_NAME ||
     process.env.LAMBDA_TASK_ROOT ||
     process.env.NETLIFY ||
-    process.env.NETLIFY_DEV
+    process.env.NETLIFY_DEV ||
+    isVercel
 );
 
 const envSchema = z.object({
