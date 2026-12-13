@@ -74,7 +74,14 @@ app.use('/api/mailer', mailerRoutes);
 
 // Serve Vite frontend (static dist/web in production, or live Vite dev server in development)
 const frontendDist = path.resolve(__dirname, '../dist/web');
-if (env.NODE_ENV === 'production' && fs.existsSync(frontendDist)) {
+// When running inside a Netlify Function (AWS Lambda), static assets are served by the CDN
+// and the HTTP server is handled by serverless-http, so skip Vite and app.listen().
+const isServerless = Boolean(
+  process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.LAMBDA_TASK_ROOT || process.env.NETLIFY_DEV
+);
+if (isServerless) {
+  // Nothing to do: the Netlify CDN serves the built frontend from dist/web.
+} else if (env.NODE_ENV === 'production' && fs.existsSync(frontendDist)) {
   app.use(express.static(frontendDist));
   app.get('*', (req, res, next) => {
     if (req.url.startsWith('/api')) {
@@ -84,7 +91,10 @@ if (env.NODE_ENV === 'production' && fs.existsSync(frontendDist)) {
   });
 } else {
   // Setup Vite dev middleware dynamically in dev mode if dist/web does not exist
-  import('vite').then(({ createServer: createViteServer }) => {
+  // Use a non-literal specifier so bundlers (e.g. esbuild for Netlify Functions) don't try to
+  // bundle Vite and its optional peer dependencies such as lightningcss.
+  const viteModule = 'vite';
+  (import(viteModule) as Promise<typeof import('vite')>).then(({ createServer: createViteServer }) => {
     createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -137,7 +147,7 @@ function startServer(port: number, maxTries = 20): Promise<number> {
   });
 }
 
-if (process.env.NODE_ENV !== 'test') {
+if (process.env.NODE_ENV !== 'test' && !isServerless) {
   startServer(env.PORT).catch((err) => {
     logger.error('Failed to start server:', err);
     process.exit(1);
