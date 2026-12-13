@@ -1,8 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { authApi } from '../api';
-import { Mail, Lock, LogIn, Award, ShieldCheck } from 'lucide-react';
+import { Mail, Lock, LogIn, Award, ShieldCheck, Sparkles } from 'lucide-react';
+
+interface DemoAccountConfig {
+  enabled: boolean;
+  email?: string;
+  password?: string;
+  name?: string;
+}
 
 interface LoginProps {
+  allowSignup?: boolean;
+  demoAccount?: DemoAccountConfig;
   onLoginSuccess: (user: any) => void;
   onSwitchToSignup: () => void;
   onSwitchToForgot: () => void;
@@ -10,15 +19,45 @@ interface LoginProps {
 }
 
 export const Login: React.FC<LoginProps> = ({
+  allowSignup = true,
+  demoAccount,
   onLoginSuccess,
   onSwitchToSignup,
   onSwitchToForgot,
   showToast,
 }) => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(demoAccount?.enabled && demoAccount.email ? demoAccount.email : '');
+  const [password, setPassword] = useState(demoAccount?.enabled && demoAccount.password ? demoAccount.password : '');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const userEditedRef = useRef(false);
+
+  useEffect(() => {
+    if (!userEditedRef.current && demoAccount?.enabled && demoAccount.email && demoAccount.password) {
+      setEmail(demoAccount.email);
+      setPassword(demoAccount.password);
+    }
+  }, [demoAccount?.enabled, demoAccount?.email, demoAccount?.password]);
+
+  const isUsingDemoCredentials =
+    Boolean(demoAccount?.enabled && demoAccount.email && demoAccount.password) &&
+    email.trim().toLowerCase() === demoAccount!.email!.toLowerCase() &&
+    password === demoAccount!.password;
+
+  const handleUseOwnAccount = () => {
+    userEditedRef.current = true;
+    setEmail('');
+    setPassword('');
+    setErrorMessage(null);
+  };
+
+  const handleFillDemo = () => {
+    if (!demoAccount?.email || !demoAccount.password) return;
+    userEditedRef.current = false;
+    setEmail(demoAccount.email);
+    setPassword(demoAccount.password);
+    setErrorMessage(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,7 +112,10 @@ export const Login: React.FC<LoginProps> = ({
                 required
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  userEditedRef.current = true;
+                  setEmail(e.target.value);
+                }}
                 placeholder="you@example.com"
                 className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all shadow-xs"
               />
@@ -98,7 +140,10 @@ export const Login: React.FC<LoginProps> = ({
                 required
                 autoComplete="current-password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  userEditedRef.current = true;
+                  setPassword(e.target.value);
+                }}
                 placeholder="••••••••"
                 className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all shadow-xs"
               />
@@ -119,16 +164,49 @@ export const Login: React.FC<LoginProps> = ({
           </button>
         </form>
 
-        <div className="text-center text-xs text-slate-500">
-          Don&apos;t have an account?{' '}
-          <button
-            type="button"
-            onClick={onSwitchToSignup}
-            className="font-semibold text-brand-600 hover:text-brand-500 transition-colors"
-          >
-            Create an account
-          </button>
-        </div>
+        {demoAccount?.enabled && demoAccount.email && demoAccount.password && (
+          <div className="p-3 rounded-xl bg-brand-50/70 border border-brand-200/70 text-[11px] text-slate-600 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 font-semibold text-brand-700">
+                <Sparkles className="w-3.5 h-3.5" />
+                Demo Visitor Access Prefilled
+              </span>
+              {isUsingDemoCredentials ? (
+                <button
+                  type="button"
+                  onClick={handleUseOwnAccount}
+                  className="font-semibold text-brand-600 hover:text-brand-700 underline underline-offset-2"
+                >
+                  Use my own account
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleFillDemo}
+                  className="font-semibold text-brand-600 hover:text-brand-700 underline underline-offset-2"
+                >
+                  Fill demo credentials
+                </button>
+              )}
+            </div>
+            <p className="text-slate-500 leading-relaxed">
+              Tap <strong>Sign In to Dashboard</strong> to explore the isolated visitor demo workspace, or enter your existing account credentials above.
+            </p>
+          </div>
+        )}
+
+        {allowSignup && (
+          <div className="text-center text-xs text-slate-500">
+            Don&apos;t have an account?{' '}
+            <button
+              type="button"
+              onClick={onSwitchToSignup}
+              className="font-semibold text-brand-600 hover:text-brand-500 transition-colors"
+            >
+              Create an account
+            </button>
+          </div>
+        )}
 
         <div className="pt-2 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />

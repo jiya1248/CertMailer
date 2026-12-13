@@ -1,6 +1,7 @@
 import { apiFetch } from './client';
 
 export const authApi = {
+  getConfig: () => apiFetch('/api/auth/config'),
   register: (data: { name: string; email: string; password: string; confirmPassword: string }) =>
     apiFetch('/api/auth/register', { method: 'POST', body: JSON.stringify(data) }),
   login: (credentials: { email: string; password: string }) =>

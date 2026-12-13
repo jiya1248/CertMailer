@@ -3,12 +3,13 @@ import { authApi } from '../api';
 import { Mail, Lock, User, UserPlus, Award, ShieldCheck } from 'lucide-react';
 
 interface SignupProps {
+  allowSignup?: boolean;
   onSignupSuccess: (user: any) => void;
   onSwitchToLogin: () => void;
   showToast: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
 }
 
-export const Signup: React.FC<SignupProps> = ({ onSignupSuccess, onSwitchToLogin, showToast }) => {
+export const Signup: React.FC<SignupProps> = ({ allowSignup = true, onSignupSuccess, onSwitchToLogin, showToast }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -75,6 +76,20 @@ export const Signup: React.FC<SignupProps> = ({ onSignupSuccess, onSwitchToLogin
           </div>
         </div>
 
+        {!allowSignup ? (
+          <div className="space-y-4 pt-1 text-center">
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
+              Public registration is currently disabled on this deployment. You can explore using the prefilled Demo Visitor credentials or sign in with an existing account.
+            </div>
+            <button
+              type="button"
+              onClick={onSwitchToLogin}
+              className="w-full py-2.5 bg-brand-600 hover:bg-brand-500 text-white font-semibold rounded-xl shadow-xs text-sm transition-all"
+            >
+              Back to Sign In
+            </button>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
           {errorMessage && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
@@ -161,6 +176,7 @@ export const Signup: React.FC<SignupProps> = ({ onSignupSuccess, onSwitchToLogin
             <span>{loading ? 'Creating Account...' : 'Create Account'}</span>
           </button>
         </form>
+        )}
 
         <div className="text-center text-xs text-slate-500">
           Already have an account?{' '}

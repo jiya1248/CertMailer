@@ -40,6 +40,11 @@ const envSchema = z.object({
   SYSTEM_SMTP_USER: z.string().optional().default(''),
   SYSTEM_SMTP_PASS: z.string().optional().default(''),
   SYSTEM_FROM_EMAIL: z.string().optional().default(''),
+  ALLOW_SIGNUP: z.string().optional(),
+  DEMO_LOGIN_ENABLED: z.string().optional().default('true'),
+  DEMO_EMAIL: z.string().email().default('demo@certmailer.app'),
+  DEMO_PASSWORD: z.string().min(8).default('DemoVisitor123!'),
+  DEMO_NAME: z.string().default('Demo Visitor'),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
@@ -50,6 +55,21 @@ if (!parsedEnv.success) {
 }
 
 export const env = parsedEnv.data;
+
+export function isSignupAllowed(): boolean {
+  const override = process.env.ALLOW_SIGNUP;
+  if (override !== undefined && override.trim() !== '') {
+    const val = override.trim().toLowerCase();
+    return val !== 'false' && val !== '0' && val !== 'no';
+  }
+  if (process.env.NODE_ENV === 'test') return true;
+  return !isVercel;
+}
+
+export function isDemoLoginEnabled(): boolean {
+  const val = (env.DEMO_LOGIN_ENABLED || 'true').trim().toLowerCase();
+  return val !== 'false' && val !== '0' && val !== 'no';
+}
 
 const defaultBaseDir = isServerless ? path.join(os.tmpdir(), 'certmailer') : process.cwd();
 export const dataDir =

@@ -134,5 +134,41 @@ describe('Multi-User SaaS Auth & Tenant Isolation', () => {
       password: newPassword,
     });
     expect(loginNew.status).toBe(200);
+
+    // 10. Public auth config exposes demo credentials and honors ALLOW_SIGNUP=false
+    const cfgOpen = await request(app).get('/api/auth/config');
+    expect(cfgOpen.status).toBe(200);
+    expect(cfgOpen.body.allowSignup).toBe(true);
+    expect(cfgOpen.body.demoAccount.enabled).toBe(true);
+
+    const prevAllowSignup = process.env.ALLOW_SIGNUP;
+    process.env.ALLOW_SIGNUP = 'false';
+    try {
+      const cfgLocked = await request(app).get('/api/auth/config');
+      expect(cfgLocked.status).toBe(200);
+      expect(cfgLocked.body.allowSignup).toBe(false);
+
+      const blockedReg = await request(app).post('/api/auth/register').send({
+        name: 'Blocked User',
+        email: `blocked_${suffix}@example.com`,
+        password,
+        confirmPassword: password,
+      });
+      expect(blockedReg.status).toBe(403);
+
+      // Existing user can still sign in when registration is disabled
+      const agentVerify = request.agent(app);
+      const loginExisting = await agentVerify.post('/api/auth/login').send({
+        email: userBEmail,
+        password: newPassword,
+      });
+      expect(loginExisting.status).toBe(200);
+    } finally {
+      if (prevAllowSignup === undefined) {
+        delete process.env.ALLOW_SIGNUP;
+      } else {
+        process.env.ALLOW_SIGNUP = prevAllowSignup;
+      }
+    }
   });
 });

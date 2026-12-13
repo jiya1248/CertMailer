@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import { env, isServerless, dataDir, storageDir, templatesDir, certificatesDir, previewsDir } from '../config/env';
+import { env, isServerless, isDemoLoginEnabled, dataDir, storageDir, templatesDir, certificatesDir, previewsDir } from '../config/env';
 
 export interface Statement {
   get(...args: any[]): any;
@@ -703,6 +703,7 @@ export async function runMigrations(): Promise<void> {
     }
 
     await seedAdminUser();
+    await seedDemoUser();
     await runCrashRecovery();
   })();
 
@@ -783,6 +784,27 @@ async function seedAdminUser() {
       )
       .run(id, env.ADMIN_EMAIL.toLowerCase(), hash, env.ADMIN_NAME);
     console.log(`Initial admin user seeded: ${env.ADMIN_EMAIL}`);
+  }
+}
+
+async function seedDemoUser() {
+  if (process.env.NODE_ENV === 'test' || !isDemoLoginEnabled()) {
+    return;
+  }
+  const demoEmail = env.DEMO_EMAIL.toLowerCase();
+  const existing = (await db.prepare('SELECT id FROM users WHERE email = ?').get(demoEmail)) as any;
+  if (!existing) {
+    const id = crypto.randomUUID();
+    const hash = bcrypt.hashSync(env.DEMO_PASSWORD, 10);
+    await db
+      .prepare(
+        `
+      INSERT INTO users (id, email, password_hash, name, email_verified)
+      VALUES (?, ?, ?, ?, 1)
+    `
+      )
+      .run(id, demoEmail, hash, env.DEMO_NAME);
+    console.log(`Demo visitor user ready: ${demoEmail}`);
   }
 }
 

@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { db } from '../db/connection';
-import { env, isServerless } from '../config/env';
+import { env, isServerless, isSignupAllowed, isDemoLoginEnabled } from '../config/env';
 import { AppError } from '../lib/errors';
 import { requireAuth, AuthenticatedRequest } from '../middleware/auth';
 import { isSystemEmailConfigured, resolveAppOrigin, sendSystemEmail } from '../services/systemEmail.service';
@@ -69,8 +69,31 @@ const changePasswordSchema = z
     path: ['confirmPassword'],
   });
 
+router.get('/config', (_req: Request, res: Response) => {
+  const demoEnabled = isDemoLoginEnabled();
+  return res.json({
+    allowSignup: isSignupAllowed(),
+    demoAccount: demoEnabled
+      ? {
+          enabled: true,
+          email: env.DEMO_EMAIL,
+          password: env.DEMO_PASSWORD,
+          name: env.DEMO_NAME,
+        }
+      : { enabled: false },
+  });
+});
+
 router.post('/register', async (req: Request, res: Response, next) => {
   try {
+    if (!isSignupAllowed()) {
+      throw new AppError(
+        'FORBIDDEN',
+        'Public registration is disabled on this site. Please sign in with the demo credentials or an existing account.',
+        403
+      );
+    }
+
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) {
       throw new AppError('VALIDATION_FAILED', parsed.error.issues[0]?.message || 'Invalid registration data', 400);
@@ -264,6 +287,9 @@ router.post('/forgot-password', async (req: Request, res: Response, next) => {
     }
 
     const normalizedEmail = parsed.data.email.toLowerCase();
+    if (isDemoLoginEnabled() && normalizedEmail === env.DEMO_EMAIL.toLowerCase()) {
+      throw new AppError('FORBIDDEN', 'Password reset is disabled for the shared demo visitor account.', 403);
+    }
     const user = (await db.prepare('SELECT id, email, name FROM users WHERE email = ?').get(normalizedEmail)) as any;
 
     const genericMessage = 'If an account exists for that email, password reset instructions have been sent.';
@@ -361,6 +387,9 @@ router.post('/change-password', requireAuth, async (req: AuthenticatedRequest, r
     }
 
     const user = (await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user!.id)) as any;
+    if (isDemoLoginEnabled() && user?.email?.toLowerCase() === env.DEMO_EMAIL.toLowerCase()) {
+      throw new AppError('FORBIDDEN', 'Password changes are disabled for the shared demo visitor account.', 403);
+    }
     if (!user || !bcrypt.compareSync(parsed.data.currentPassword, user.password_hash)) {
       throw new AppError('UNAUTHORIZED', 'Current password is incorrect', 401);
     }

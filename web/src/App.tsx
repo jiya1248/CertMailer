@@ -50,6 +50,10 @@ export function App() {
     initialResetToken ? 'reset' : 'login'
   );
   const [resetToken, setResetToken] = useState<string>(initialResetToken || '');
+  const [authConfig, setAuthConfig] = useState<{
+    allowSignup: boolean;
+    demoAccount?: { enabled: boolean; email?: string; password?: string; name?: string };
+  }>({ allowSignup: true });
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'mailer' | 'combined' | 'batch' | 'settings'>(initialTab);
   const [activeBatchId, setActiveBatchId] = useState<string | null>(initialBatchId);
@@ -83,8 +87,15 @@ export function App() {
         }
       }
       try {
-        const res = await authApi.me();
-        setUser(res.user);
+        const [meRes, cfgRes] = await Promise.allSettled([authApi.me(), authApi.getConfig()]);
+        if (cfgRes.status === 'fulfilled' && cfgRes.value) {
+          setAuthConfig(cfgRes.value);
+        }
+        if (meRes.status === 'fulfilled' && meRes.value?.user) {
+          setUser(meRes.value.user);
+        } else {
+          setUser(null);
+        }
       } catch {
         setUser(null);
       } finally {
@@ -155,6 +166,7 @@ export function App() {
       <>
         {authView === 'signup' && (
           <Signup
+            allowSignup={authConfig.allowSignup}
             onSignupSuccess={setUser}
             onSwitchToLogin={() => setAuthView('login')}
             showToast={showToast}
@@ -179,6 +191,8 @@ export function App() {
         )}
         {(authView === 'login' || (authView === 'reset' && !resetToken)) && (
           <Login
+            allowSignup={authConfig.allowSignup}
+            demoAccount={authConfig.demoAccount}
             onLoginSuccess={setUser}
             onSwitchToSignup={() => setAuthView('signup')}
             onSwitchToForgot={() => setAuthView('forgot')}
