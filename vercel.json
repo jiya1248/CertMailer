@@ -6,13 +6,13 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 60,
-      "includeFiles": "{server/assets/fonts/**,server/db/migrations/**}"
+      "includeFiles": "{server/assets/fonts/**,server/db/migrations/**,node_modules/sql.js/dist/**}"
     }
   },
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/api/index.ts"
+      "destination": "/api/index?__path=$1"
     },
     {
       "source": "/((?!api/).*)",

@@ -24,12 +24,15 @@ const getPostgresConnectionString = (): string | null => {
   if (process.env.POSTGRES_URL) return process.env.POSTGRES_URL;
   if (process.env.POSTGRES_PRISMA_URL) return process.env.POSTGRES_PRISMA_URL;
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
-  try {
-    const { getConnectionString } = require('@netlify/database');
-    return getConnectionString();
-  } catch {
-    return null;
+  if (process.env.NETLIFY) {
+    try {
+      const { getConnectionString } = require('@netlify/database');
+      return getConnectionString();
+    } catch {
+      return null;
+    }
   }
+  return null;
 };
 
 export const isPostgresMode = (): boolean => Boolean(pgPool || getPostgresConnectionString());
@@ -308,9 +311,11 @@ export async function initDb(): Promise<DatabaseAdapter> {
       }
 
       const { Pool } = require('pg');
+      const isLocalPg = pgConnStr.includes('localhost') || pgConnStr.includes('127.0.0.1') || pgConnStr.includes('sslmode=disable');
       pgPool = new Pool({
         connectionString: pgConnStr,
         max: isServerless ? 3 : 10,
+        ssl: isLocalPg ? false : { rejectUnauthorized: false },
       });
       if (process.env.VERCEL || process.env.VERCEL_ENV) {
         try {

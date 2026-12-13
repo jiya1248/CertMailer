@@ -7,8 +7,9 @@ import pinoHttp from 'pino-http';
 import pino from 'pino';
 
 import { env, isServerless } from './config/env';
-import { initDb, runMigrations } from './db/connection';
+import { initDb, runMigrations, isPostgresMode } from './db/connection';
 import { errorHandler } from './middleware/errorHandler';
+import { AppError } from './lib/errors';
 
 import authRoutes from './routes/auth.routes';
 import batchRoutes from './routes/batch.routes';
@@ -64,19 +65,44 @@ app.use(
   })
 );
 
+function sanitizeBootstrapError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err || 'Unknown database error');
+  return msg.replace(/postgres(?:ql)?:\/\/[^@\s]+@/gi, 'postgresql://***@');
+}
+
+// Health check (always responds with DB connectivity diagnostics)
+app.get('/api/health', async (req, res) => {
+  try {
+    await ensureBootstrapped();
+    return res.json({
+      status: 'ok',
+      dbReady: true,
+      dbMode: isPostgresMode() ? 'postgres' : 'sqlite',
+      serverless: isServerless,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    logger.error({ err }, 'Health check DB bootstrap error');
+    return res.status(503).json({
+      status: 'degraded',
+      dbReady: false,
+      dbMode: isPostgresMode() ? 'postgres' : 'sqlite',
+      serverless: isServerless,
+      error: sanitizeBootstrapError(err),
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
 // Ensure DB & migrations complete before any API request executes
 app.use('/api', async (req, res, next) => {
   try {
     await ensureBootstrapped();
     next();
   } catch (err) {
-    next(err);
+    logger.error({ err }, 'API database initialization failed');
+    next(new AppError('DB_INIT_FAILED', `Database initialization failed: ${sanitizeBootstrapError(err)}`, 500));
   }
-});
-
-// Health check
-app.get('/api/health', (req, res) => {
-  return res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
 // API Routes
@@ -90,6 +116,16 @@ app.use('/api', sendRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/mailer', mailerRoutes);
+
+// Catch unmatched API routes as JSON instead of HTML fallback
+app.use('/api', (req, res) => {
+  return res.status(404).json({
+    error: {
+      code: 'NOT_FOUND',
+      message: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+    },
+  });
+});
 
 // Serve Vite frontend (static dist/web in production, or live Vite dev server in development)
 const frontendDist = path.resolve(__dirname, '../dist/web');

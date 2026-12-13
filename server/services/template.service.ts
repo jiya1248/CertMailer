@@ -1,8 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
+
+function getSharp(): typeof import('sharp') {
+  const mod = require('sharp');
+  return mod.default || mod;
+}
 import { db } from '../db/connection';
 import { storageService } from './storage.service';
 import { AppError } from '../lib/errors';
@@ -78,6 +82,7 @@ export async function processAndSaveTemplate(
     }
   } else {
     try {
+      const sharp = getSharp();
       const imageInfo = await sharp(fileBytes).metadata();
       const width = imageInfo.width || 1200;
       const height = imageInfo.height || 900;
@@ -170,8 +175,10 @@ async function renderPdfPageToPngBuffer(
     await page.render(renderContext).promise;
     const imageBuffer = canvasAndContext.canvas.toBuffer('image/png');
 
+    const sharp = getSharp();
     return await sharp(imageBuffer).resize(targetWidth, targetHeight).png().toBuffer();
   } catch (e) {
+    const sharp = getSharp();
     const svg = `<svg width="${targetWidth}" height="${targetHeight}" xmlns="http://www.w3.org/2000/svg">
       <rect width="100%" height="100%" fill="#f8fafc"/>
       <rect x="20" y="20" width="${targetWidth - 40}" height="${targetHeight - 40}" fill="none" stroke="#cbd5e1" stroke-width="4" stroke-dasharray="8 8"/>

@@ -20,6 +20,7 @@ export type ErrorCode =
   | 'QUOTA_EXCEEDED'
   | 'RECIPIENT_REJECTED'
   | 'INTERNAL'
+  | 'DB_INIT_FAILED'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'CONFLICT';

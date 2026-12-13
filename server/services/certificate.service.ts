@@ -2,7 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb } from 'pdf-lib';
-import sharp from 'sharp';
+
+function getSharp(): typeof import('sharp') {
+  const mod = require('sharp');
+  return mod.default || mod;
+}
 import { db } from '../db/connection';
 import { storageService } from './storage.service';
 import { sanitizeFilename } from '../lib/sanitizeFilename';
@@ -267,6 +271,7 @@ export async function generateSinglePreviewPng(batchId: string, sampleName: stri
       >${nameBox.uppercase ? sampleName.toUpperCase() : sampleName}</text>
     </svg>`;
 
+    const sharp = getSharp();
     return await sharp(previewBuffer)
       .resize(previewWidth, previewHeight)
       .composite([{ input: Buffer.from(svgOverlay), top: 0, left: 0 }])
@@ -274,6 +279,7 @@ export async function generateSinglePreviewPng(batchId: string, sampleName: stri
       .toBuffer();
   }
 
+  const sharp = getSharp();
   return await sharp({
     create: { width: previewWidth, height: previewHeight, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } },
   })
