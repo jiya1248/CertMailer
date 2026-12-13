@@ -1,8 +1,8 @@
 # CertMailer
 
-**CertMailer** is an open-source, self-hosted **Certificate Generator, Bulk Mailer & Automated Email Dispatch Platform** built with Node.js, TypeScript, React 18, Vite, Tailwind CSS, and SQLite.
+**CertMailer** is an open-source, multi-user **Certificate Generator, Bulk Mailer & Automated Email Dispatch Platform** built with Node.js, TypeScript, React 18, Vite, Tailwind CSS, SQLite, and PostgreSQL.
 
-Designed to be completely event-agnostic, CertMailer can be forked, customized, and reused for workshops, hackathons, courses, conferences, and other events. It combines certificate generation, personalized bulk email campaigns, automated dispatch, and delivery analytics into one platform.
+Designed to be event-agnostic and deployable anywhere (local Node.js, Docker, or Vercel Serverless), CertMailer can be forked and customized for workshops, hackathons, courses, conferences, and other events. Each registered user gets an isolated workspace with their own batches, templates, email credentials, campaigns, and analytics.
 
 ---
 
@@ -31,11 +31,13 @@ The `MailerAutomation` module allows users to:
 ### 3. Combined Analytics Dashboard
 Track certificate batches and email campaigns together through a unified dashboard.
 
-### 4. Reliability & Security
+### 4. Multi-Tenant SaaS, Reliability & Security
+- **User Isolation (`user_id` scoping):** Separate dashboards, certificate batches, email configurations, and mailer campaigns per user.
+- **Full Auth Flow:** Sign Up, Sign In, Password Reset, Email Verification (when system SMTP is configured), and optional **Demo Visitor** mode with signup lock (`ALLOW_SIGNUP`).
 - **Atomic Database Claiming:** Uses `UPDATE ... WHERE email_status IN ('PENDING', 'FAILED')` to prevent duplicate email processing.
 - **Crash Recovery:** Automatically resets stalled `SENDING` jobs when the server restarts.
 - **AES-256-GCM Encryption:** Encrypts SMTP App Passwords and Google OAuth tokens at rest.
-- **JWT Authentication:** Uses HTTP-only cookies for authentication.
+- **JWT Authentication:** Uses HTTP-only cookies for session authentication.
 
 ---
 
@@ -48,10 +50,10 @@ Track certificate batches and email campaigns together through a unified dashboa
 | **Real-time Communication** | Server-Sent Events (SSE) |
 | **PDF & File Processing** | `pdf-lib`, `@pdf-lib/fontkit`, Sharp, SheetJS (`xlsx`), PapaParse, Archiver |
 | **Email Services** | Google Gmail API (OAuth 2.0), Nodemailer (SMTP) |
-| **Database** | SQLite (`better-sqlite3` / `sql.js`) |
-| **Storage** | Local disk or Cloudflare R2 (`@aws-sdk/client-s3`) |
+| **Database** | PostgreSQL (`pg` / Neon / Vercel Postgres) or SQLite (`better-sqlite3` / `sql.js`) |
+| **Storage** | Vercel Blob (`@vercel/blob`), Cloudflare R2 (`@aws-sdk/client-s3`), Netlify Blobs, or local disk |
 | **Testing** | Vitest, Supertest, Playwright |
-| **DevOps** | Docker |
+| **DevOps** | Vercel Serverless, Docker |
 
 ---
 
@@ -86,15 +88,14 @@ cp .env.example .env
 Copy-Item .env.example .env
 ```
 
-Open the `.env` file and configure the following values before starting the application:
-- `ADMIN_EMAIL`
-- `ADMIN_PASSWORD`
-- `JWT_SECRET`
-- `ENCRYPTION_KEY`
+Open the `.env` file and configure the security secrets before starting the application:
+- `JWT_SECRET` (32+ random characters)
+- `ENCRYPTION_KEY` (32 random characters)
+- *(Optional)* `ALLOW_SIGNUP`, `DEMO_*`, or `SEED_DEFAULT_ADMIN=true`
 
-See the **Account & Login Credentials** section for details.
+See the **Account, Signup & Demo Mode** section for details.
 
-> **Important:** The default values are provided for local setup examples. Change the default credentials and generate secure secrets before using the application in any exposed or production environment.
+> **Important:** Default placeholder values in `.env.example` are only for local development. Always generate unique secrets before deploying to production.
 
 ### Step 3: Install Dependencies
 ```bash
@@ -117,35 +118,24 @@ Open your browser and visit:
 
 ---
 
-## Account & Login Credentials
+## Account, Signup & Demo Mode
 
-CertMailer follows a **single-admin account model**. There is **no public Sign Up page**.
+CertMailer supports **independent multi-user accounts** as well as a **protected demo/single-owner mode**:
 
-### How the Admin Account Is Created
-During the first application startup, the server checks the SQLite `users` table (`data/certmailer.db`). If no user exists, CertMailer automatically creates an administrator account using the values configured in your `.env` file:
+### 1. Multi-User Sign Up (Default Locally)
+- Locally (`ALLOW_SIGNUP=true` by default), anyone can click **Create an account** on the Login screen to register their own isolated workspace.
+- Each user starts with an empty dashboard (`0` batches, `0` campaigns, `0` recipients) and their own encrypted email settings.
+- If `SYSTEM_SMTP_USER` and `SYSTEM_SMTP_PASS` are configured, verification links and password-reset emails are sent via SMTP automatically.
 
-| Setting | Default (`.env.example`) |
-|---|---|
-| `ADMIN_EMAIL` | `admin@example.com` |
-| `ADMIN_PASSWORD` | `AdminPassword123!` |
-| `ADMIN_NAME` | `Administrator` |
+### 2. Protected Demo Mode (Default on Vercel)
+- When deployed on Vercel, `ALLOW_SIGNUP` defaults to `false` (unless explicitly set to `true` in environment variables) so public visitors cannot register new accounts and fill up cloud storage.
+- Existing accounts in Postgres can still sign in normally with their email and password.
+- When `DEMO_LOGIN_ENABLED=true` (the default), a synthetic **Demo Visitor** account (`demo@certmailer.app` / `DemoVisitor123!`, or customized via `DEMO_EMAIL` / `DEMO_PASSWORD`) is prefilled on the Login page so visitors can explore an isolated demo workspace with one tap, without seeing any real user's data.
 
-### How to Set Your Own Login Credentials
+### 3. Optional Admin Account Seeding
+If you want an initial admin account seeded automatically when the `users` table is empty, set `SEED_DEFAULT_ADMIN=true` alongside `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_NAME` in `.env`.
 
-**Before the first run:**
-1. Open your `.env` file.
-2. Update `ADMIN_EMAIL`.
-3. Set your preferred `ADMIN_PASSWORD` (minimum 8 characters).
-4. Update `ADMIN_NAME`.
-5. Start the application using `npm run dev`.
-
-**If you have already started the application with default credentials:**
-1. Stop the server using `Ctrl + C`.
-2. Update `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`.
-3. Delete `data/certmailer.db` to reset the local database state.
-4. Restart the application using `npm run dev`.
-
-> **Warning:** Deleting `data/certmailer.db` resets local database state, including admin information, email configuration, batches, recipients, and delivery history. Back up any data you need before deleting it.
+> **Note:** Deleting local `data/certmailer.db` resets local SQLite database state (users, email configurations, batches, recipients, and delivery history). Back up any data you need before deleting it.
 
 ---
 
@@ -224,15 +214,25 @@ The following environment variables are used to configure CertMailer:
 |---|---|---|
 | `NODE_ENV` | `development` | Application environment: `development`, `production`, or `test`. |
 | `PORT` | `4000` | HTTP server port. |
-| `ADMIN_EMAIL` | `admin@example.com` | Initial admin login email, seeded on first run. |
+| `JWT_SECRET` | `certmailer_jwt_secret...` | Secret used for signing JWT authentication cookies. Use 32+ random characters in production. |
+| `ENCRYPTION_KEY` | `1234567890123456...` | 32-character AES-256-GCM encryption key for stored passwords and tokens. |
+| `ALLOW_SIGNUP` | `true` locally / `false` on Vercel | Controls public account registration (`true` or `false`). |
+| `DEMO_LOGIN_ENABLED` | `true` | Enables isolated Demo Visitor credentials prefill on the Login page. |
+| `DEMO_EMAIL` | `demo@certmailer.app` | Dummy email for the isolated Demo Visitor account. |
+| `DEMO_PASSWORD` | `DemoVisitor123!` | Dummy password for the isolated Demo Visitor account. |
+| `DEMO_NAME` | `Demo Visitor` | Display name for the Demo Visitor account. |
+| `SEED_DEFAULT_ADMIN` | *(unset)* | Set to `true` to seed an initial admin user on an empty database using `ADMIN_*`. |
+| `ADMIN_EMAIL` | `admin@example.com` | Initial admin login email (when `SEED_DEFAULT_ADMIN=true`). |
 | `ADMIN_PASSWORD` | `AdminPassword123!` | Initial admin password (minimum 8 characters). |
 | `ADMIN_NAME` | `Administrator` | Initial administrator display name. |
-| `JWT_SECRET` | `supersecretjwtkey...` | Secret used for signing JWT authentication cookies. Use 32+ random characters in production. |
-| `ENCRYPTION_KEY` | `1234567890123456...` | 32-character AES-256-GCM encryption key for stored passwords and tokens. |
-| `DATA_DIR` | `./data` | Directory used for the SQLite database. |
-| `STORAGE_DIR` | `./storage` | Directory for uploaded templates, generated certificates, previews, and attachments. |
+| `POSTGRES_URL` / `DATABASE_URL` | *(empty)* | PostgreSQL connection string (used automatically instead of SQLite when set). |
+| `BLOB_READ_WRITE_TOKEN` | *(empty)* | Vercel Blob token for cloud template/certificate storage. |
+| `DATA_DIR` | `./data` | Directory used for the local SQLite database. |
+| `STORAGE_DIR` | `./storage` | Directory for local uploaded templates, generated certificates, previews, and attachments. |
 | `MAX_TEMPLATE_MB` | `25` | Maximum certificate template upload size in MB. |
 | `MAX_SPREADSHEET_MB` | `10` | Maximum recipient spreadsheet upload size in MB. |
+| `APP_URL` | *(empty)* | Public base URL (e.g. `https://your-app.vercel.app`) for verification & password-reset links. |
+| `SYSTEM_SMTP_HOST` / `_PORT` / `_USER` / `_PASS` | *(empty)* | Optional SMTP credentials for sending signup verification and password-reset emails. |
 | `GOOGLE_CLIENT_ID` | *(empty)* | Google OAuth 2.0 Client ID (optional when using SMTP). |
 | `GOOGLE_CLIENT_SECRET` | *(empty)* | Google OAuth 2.0 Client Secret (optional when using SMTP). |
 | `GOOGLE_REDIRECT_URI` | `http://localhost:4000/api/settings/google/callback` | Google OAuth callback URL. |
@@ -265,9 +265,20 @@ npm run test:e2e
 
 ---
 
-## Backup, Persistence & Docker Deployment
+## Deployment (Vercel & Docker)
 
-CertMailer stores application data in two Git-ignored directories:
+### Vercel Deployment (PostgreSQL + Vercel Blob)
+CertMailer includes [`vercel.json`](./vercel.json) and a CommonJS serverless entrypoint at [`api/index.js`](./api/index.js):
+
+1. Import the repository into **Vercel** (root directory `./`, build command `npm run build`, output directory `dist/web`).
+2. Connect **PostgreSQL** (e.g., Neon Postgres via Vercel Integrations/Storage) so `POSTGRES_URL` / `DATABASE_URL` is injected.
+3. Connect **Vercel Blob** so `BLOB_READ_WRITE_TOKEN` is injected for persistent templates and generated PDFs.
+4. Add `NODE_ENV=production`, `JWT_SECRET` (32+ chars), `ENCRYPTION_KEY` (32 chars), and `APP_URL=https://your-app.vercel.app` in **Environment Variables**.
+   - Set `ALLOW_SIGNUP=true` if you want open multi-user registration, or leave it unset (`false` on Vercel) for protected Demo Visitor mode.
+5. Redeploy and verify `https://your-app.vercel.app/api/health` returns `"status": "ok"`, `"dbReady": true`, and `"dbMode": "postgres"`.
+
+### Local Persistence & Docker Deployment
+Locally, CertMailer stores application data in two Git-ignored directories:
 
 | Directory | Purpose |
 |---|---|
