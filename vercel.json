@@ -4,9 +4,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist/web",
   "functions": {
-    "api/index.ts": {
+    "api/index.js": {
       "maxDuration": 60,
-      "includeFiles": "{server/assets/fonts/**,server/db/migrations/**,node_modules/sql.js/dist/**}"
+      "includeFiles": "{dist/server/**,server/assets/fonts/**,server/db/migrations/**,node_modules/sql.js/dist/**}"
     }
   },
   "rewrites": [
