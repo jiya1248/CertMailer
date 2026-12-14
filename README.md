@@ -159,6 +159,8 @@ This method does not require creating a Google Cloud project.
 ### Option B: Google Gmail API (OAuth 2.0)
 Recommended for passwordless Gmail sending. Supports both personal `@gmail.com` and Google Workspace accounts.
 
+> **For Self-Hosted & Custom Deployments:** Google OAuth credentials (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`) are **not** bundled in this repository. Each deployment must configure its own Google Cloud OAuth app (or use **Option A: Gmail App Password SMTP** above, which works immediately without Google Cloud).
+
 #### Step 1: Create a Google Cloud Project
 Visit the **[Google Cloud Console](https://console.cloud.google.com/)** and create a new project, for example, `CertMailer`.
 
@@ -169,9 +171,11 @@ Visit the **[Google Cloud Console](https://console.cloud.google.com/)** and crea
 
 #### Step 3: Configure OAuth Consent Screen
 1. Navigate to **Google Auth Platform → Audience / OAuth consent screen**.
-2. Select **Internal** for Google Workspace organizations, or **External** for personal Gmail accounts.
-3. If External authentication is in Testing mode, add your sender email under **Test users**.
-4. Add the following OAuth scopes:
+2. Select **Internal** for Google Workspace organizations, or **External** for personal `@gmail.com` accounts.
+3. Choose access visibility:
+   - **Testing mode (recommended for personal/team use):** Add every sender Gmail address under **Test users** (up to 100 users). Only listed Test users can authorize.
+   - **In Production (for public SaaS):** Click **Publish App**. Because `gmail.send` is a restricted Google scope, external users will see Google's *"Google hasn't verified this app"* screen (**Advanced → Continue**) until you complete Google's app verification review.
+4. Add the following OAuth scopes under **Data Access**:
    - `https://www.googleapis.com/auth/gmail.send`
    - `https://www.googleapis.com/auth/userinfo.email`
    - `https://www.googleapis.com/auth/userinfo.profile`
@@ -180,29 +184,39 @@ Visit the **[Google Cloud Console](https://console.cloud.google.com/)** and crea
 1. Navigate to **Clients / Credentials**.
 2. Create a new **OAuth Client ID**.
 3. Select **Web application** as the application type.
-4. Add the following **Authorized Redirect URI**:
-   ```text
-   http://localhost:4000/api/settings/google/callback
-   ```
+4. Under **Authorized redirect URIs** *(not "Authorized JavaScript origins")*, add:
+   - Local development:
+     ```text
+     http://localhost:4000/api/settings/google/callback
+     ```
+   - Vercel / Production deployment (add if deploying online):
+     ```text
+     https://your-app.vercel.app/api/settings/google/callback
+     ```
+   *(If you add Authorized JavaScript origins, only put the origin without any path, e.g. `http://localhost:4000` or `https://your-app.vercel.app`.)*
 
 #### Step 5: Configure Environment Variables
-Add the generated credentials to your `.env` file:
+Add your real generated credentials to `.env` (locally) or **Vercel → Settings → Environment Variables** (and redeploy):
 ```env
-GOOGLE_CLIENT_ID=your_client_id_here.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=your_client_secret_here
+GOOGLE_CLIENT_ID=your_real_client_id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your_real_client_secret
+# Local: http://localhost:4000/api/settings/google/callback
+# Production: https://your-app.vercel.app/api/settings/google/callback
 GOOGLE_REDIRECT_URI=http://localhost:4000/api/settings/google/callback
 ```
+> **Important:** Replace the `.env.example` placeholder values with real credentials from Google Cloud Console — leaving placeholder strings causes Google to return `Error 401: invalid_client`.
 
 #### Step 6: Connect Your Google Account
-1. Restart the application:
-   ```bash
-   npm run dev
-   ```
-2. Open CertMailer and navigate to **Settings → Google Gmail API**.
-3. Click **Connect Google Account**.
-4. Authorize the sender email account.
+1. Start or restart the application (`npm run dev` locally, or **Redeploy** on Vercel after updating env vars).
+2. Sign in to your CertMailer account and open **Settings → Google Gmail API**.
+3. Click **Connect Google Account** and authorize your sender email.
 
-Your Gmail API integration is now ready.
+Your Gmail API integration is now ready!
+
+#### Common Google OAuth Errors
+- **`Error 401: invalid_client` ("The OAuth client was not found"):** `GOOGLE_CLIENT_ID` is still a placeholder, missing, has leading/trailing spaces, or belongs to a deleted OAuth client.
+- **`Error 403: access_denied`:** Your OAuth consent screen is in **Testing** mode and the email you're signing in with hasn't been added under **Audience → Test users**.
+- **`redirect_uri_mismatch`:** The **Authorized redirect URI** in Google Cloud Console does not exactly match `GOOGLE_REDIRECT_URI` (check `http` vs `https` and trailing slashes).
 
 ---
 
