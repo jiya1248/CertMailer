@@ -2,7 +2,7 @@
 
 **CertMailer** is multi-user **Certificate Generator, Bulk Mailer & Automated Email Dispatch Platform** built with Node.js, TypeScript, React 18, Vite, Tailwind CSS, SQLite, and PostgreSQL.
 
-Designed to be event-agnostic and deployable anywhere (local Node.js, Docker, or Vercel Serverless), CertMailer can be forked and customized for workshops, hackathons, courses, conferences, and other events. Each registered user gets an isolated workspace with their own batches, templates, email credentials, campaigns, and analytics.
+Designed to be event-agnostic and deployable anywhere (local Node.js, Docker, or Vercel Serverless), CertMailer works for workshops, hackathons, courses, conferences, and other events. Each registered user gets an isolated workspace with their own batches, templates, email credentials, campaigns, and analytics.
 
 ---
 
@@ -61,7 +61,7 @@ Track certificate batches and email campaigns together through a unified dashboa
 
 Before installing CertMailer, download and install:
 - **[Node.js v20 or higher](https://nodejs.org/)** – Includes `npm`.
-- **[Git](https://git-scm.com/)** – Required to clone or fork the repository.
+- **[Git](https://git-scm.com/)** – Required to clone the repository.
 
 ---
 
