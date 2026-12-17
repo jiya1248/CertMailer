@@ -43,10 +43,26 @@ export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Filter & Search states for the unified history table
+  // Filter & Search states (with URL ?source= query tag sync)
   const [searchQuery, setSearchQuery] = useState('');
-  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'CERT' | 'MAILER' | 'TODAY'>('ALL');
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'CERT' | 'MAILER' | 'TODAY'>(() => {
+    const src = new URLSearchParams(window.location.search).get('source')?.toUpperCase();
+    if (src === 'CERT' || src === 'MAILER' || src === 'TODAY') return src;
+    return 'ALL';
+  });
   const [statusFilter, setStatusFilter] = useState('ALL');
+
+  const updateSourceFilter = (next: 'ALL' | 'CERT' | 'MAILER' | 'TODAY') => {
+    setSourceFilter(next);
+    const params = new URLSearchParams(window.location.search);
+    if (next === 'ALL') {
+      params.delete('source');
+    } else {
+      params.set('source', next);
+    }
+    const qs = params.toString();
+    window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
+  };
 
   const fetchCombinedData = async (showRefreshIndicator = false) => {
     if (showRefreshIndicator) setRefreshing(true);
@@ -163,7 +179,7 @@ export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
       </div>
 
       {/* Primary KPI Metric Cards Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mobile-metric-grid">
         {/* Metric 1: Lifetime Total Mails Sent Till Date */}
         <div className="clean-card p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden group">
           <div className="absolute top-0 right-0 w-24 h-24 bg-brand-50/50 rounded-full blur-2xl group-hover:bg-brand-100/50 transition-all pointer-events-none" />
@@ -532,12 +548,12 @@ export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
           </div>
 
           {/* Filter Bar */}
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full md:w-auto">
             {/* Filter Pills */}
-            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 text-xs font-semibold">
+            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 text-xs font-semibold overflow-x-auto no-scrollbar max-w-full">
               <button
-                onClick={() => setSourceFilter('ALL')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
+                onClick={() => updateSourceFilter('ALL')}
+                className={`px-2.5 py-1 rounded-md transition-all whitespace-nowrap shrink-0 ${
                   sourceFilter === 'ALL'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-800'
@@ -546,8 +562,8 @@ export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
                 All ({allDispatches.length})
               </button>
               <button
-                onClick={() => setSourceFilter('CERT')}
-                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1 ${
+                onClick={() => updateSourceFilter('CERT')}
+                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
                   sourceFilter === 'CERT'
                     ? 'bg-white text-brand-700 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-800'
@@ -557,8 +573,8 @@ export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
                 Certificates
               </button>
               <button
-                onClick={() => setSourceFilter('MAILER')}
-                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1 ${
+                onClick={() => updateSourceFilter('MAILER')}
+                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
                   sourceFilter === 'MAILER'
                     ? 'bg-white text-purple-700 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-800'
@@ -568,8 +584,8 @@ export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
                 Mailer Auto
               </button>
               <button
-                onClick={() => setSourceFilter('TODAY')}
-                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1 ${
+                onClick={() => updateSourceFilter('TODAY')}
+                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
                   sourceFilter === 'TODAY'
                     ? 'bg-white text-emerald-700 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-800'
@@ -581,7 +597,7 @@ export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
             </div>
 
             {/* Search Input */}
-            <div className="relative min-w-[180px]">
+            <div className="relative w-full sm:w-48 md:w-52">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -596,7 +612,7 @@ export const CombinedDashboard: React.FC<CombinedDashboardProps> = ({
 
         {/* Table Content */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm text-slate-700">
+          <table className="w-full text-left text-xs sm:text-sm text-slate-700 responsive-table">
             <thead className="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200/80">
               <tr>
                 <th className="py-3 px-4">Pipeline Name</th>

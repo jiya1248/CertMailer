@@ -139,7 +139,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, onSelectBatch, onNav
       )}
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mobile-metric-grid">
         {/* Total Recipients */}
         <div className="clean-card p-4 sm:p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between">
@@ -205,7 +205,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, onSelectBatch, onNav
         </div>
 
         {/* Failures */}
-        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between col-span-2 sm:col-span-1">
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between col-span-2 lg:col-span-1 mobile-metric-span-2 mobile-metric-span-reset">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Failures</span>
             <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100">
@@ -305,7 +305,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, onSelectBatch, onNav
           </div>
 
           {/* Search & Filter Controls */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-col xs:flex-row xs:flex-wrap items-stretch xs:items-center gap-2.5 w-full md:w-auto">
             <div className="relative flex-1 sm:flex-initial">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -316,7 +316,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, onSelectBatch, onNav
                   setCurrentPage(1);
                 }}
                 placeholder="Search batches..."
-                className="pl-8.5 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs w-full sm:w-52"
+                className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-xs w-full sm:w-52"
               />
             </div>
 
@@ -326,7 +326,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, onSelectBatch, onNav
                 setStatusFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="py-1.5 px-3 text-xs bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:border-brand-500 shadow-xs"
+              className="py-1.5 px-3 text-xs bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:border-brand-500 shadow-xs w-full xs:w-auto"
             >
               <option value="ALL">All Statuses</option>
               <option value="COMPLETED">Completed</option>
@@ -350,7 +350,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, onSelectBatch, onNav
         ) : (
           <div className="space-y-3">
             <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-              <table className="w-full text-left text-sm text-slate-700">
+              <table className="w-full text-left text-sm text-slate-700 responsive-table">
                 <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
                   <tr>
                     <th className="px-4 py-3">Batch Name</th>

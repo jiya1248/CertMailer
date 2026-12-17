@@ -71,3 +71,146 @@
 .font-lato { font-family: 'Lato', sans-serif; }
 .font-eb-garamond { font-family: 'EB Garamond', serif; }
 .font-cinzel { font-family: 'Cinzel', serif; }
+
+/* =========================================================
+ * Responsive Media Queries & Mobile View Mode Rules
+ * ========================================================= */
+
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+/* Mobile Bottom Navigation safe area */
+.mobile-bottom-nav {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+/* Extra-small phones (< 375px: e.g. 320px–360px) */
+@media (max-width: 374px) {
+  .clean-card,
+  .glass-panel {
+    border-radius: 0.875rem;
+  }
+
+  .mobile-metric-grid {
+    grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+  }
+
+  .mobile-metric-value {
+    font-size: 1.375rem;
+    line-height: 1.75rem;
+  }
+
+  .mobile-compact-pad {
+    padding: 0.75rem !important;
+  }
+}
+
+/* Standard Mobile Phones (< 640px) */
+@media (max-width: 639px) {
+  .mobile-safe-main {
+    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  }
+
+  .responsive-table th,
+  .responsive-table td {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+    font-size: 0.75rem;
+  }
+
+  .mobile-full-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Large Mobile / Phablet Landscape (640px - 767px) */
+@media (min-width: 640px) and (max-width: 767px) {
+  .mobile-safe-main {
+    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Tablet View (768px - 1023px) */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .tablet-stack {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Touch Device Ergonomics (phones & tablets without hover mouse) */
+@media (hover: none) and (pointer: coarse) {
+  .touch-handle {
+    width: 18px !important;
+    height: 18px !important;
+  }
+
+  button,
+  [role="button"],
+  input,
+  select {
+    min-height: 36px;
+  }
+}
+
+/* Explicit URL Query Tag Viewport Simulation (?view=mobile-sm | mobile | phablet | tablet) */
+html[data-viewport-query="mobile-sm"] .viewport-frame,
+html[data-viewport-query="mobile"] .viewport-frame,
+html[data-viewport-query="phablet"] .viewport-frame,
+html[data-viewport-query="tablet"] .viewport-frame {
+  margin-left: auto;
+  margin-right: auto;
+  border-left: 1px solid #cbd5e1;
+  border-right: 1px solid #cbd5e1;
+  box-shadow: 0 20px 50px -15px rgba(15, 23, 42, 0.15);
+  min-height: 100vh;
+  position: relative;
+}
+
+html[data-viewport-query="mobile-sm"] .viewport-frame {
+  max-width: 360px;
+}
+
+html[data-viewport-query="mobile"] .viewport-frame {
+  max-width: 414px;
+}
+
+html[data-viewport-query="phablet"] .viewport-frame {
+  max-width: 640px;
+}
+
+html[data-viewport-query="tablet"] .viewport-frame {
+  max-width: 768px;
+}
+
+html[data-viewport-query="mobile-sm"] .mobile-bottom-nav,
+html[data-viewport-query="mobile"] .mobile-bottom-nav,
+html[data-viewport-query="phablet"] .mobile-bottom-nav {
+  max-width: inherit;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+}
+
+html[data-viewport-query="mobile-sm"] .viewport-frame .mobile-metric-grid {
+  grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+}
+
+html[data-viewport-query="mobile"] .viewport-frame .mobile-metric-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+html[data-viewport-query="mobile-sm"] .viewport-frame .mobile-metric-span-reset,
+html[data-viewport-query="mobile"] .viewport-frame .mobile-metric-span-reset {
+  grid-column: span 1 / span 1 !important;
+}
+
+html[data-viewport-query="mobile"] .viewport-frame .mobile-metric-span-2 {
+  grid-column: span 2 / span 2 !important;
+}

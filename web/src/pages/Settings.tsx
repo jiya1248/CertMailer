@@ -16,8 +16,19 @@ export const Settings: React.FC<SettingsProps> = ({ user, showToast }) => {
   const [testName, setTestName] = useState('Alex Morgan');
   const [sendingTest, setSendingTest] = useState(false);
 
-  // Tab mode: 'gmail' or 'smtp'
-  const [activeTab, setActiveTab] = useState<'gmail' | 'smtp'>('gmail');
+  // Tab mode: 'gmail' or 'smtp' (synced with ?settingsTab= query tag)
+  const [activeTab, setActiveTabState] = useState<'gmail' | 'smtp'>(() => {
+    const qTab = new URLSearchParams(window.location.search).get('settingsTab');
+    return qTab === 'smtp' ? 'smtp' : 'gmail';
+  });
+
+  const setActiveTab = (nextTab: 'gmail' | 'smtp', syncUrl = true) => {
+    setActiveTabState(nextTab);
+    if (!syncUrl) return;
+    const params = new URLSearchParams(window.location.search);
+    params.set('settingsTab', nextTab);
+    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
+  };
 
   // SMTP Form state
   const [fromEmail, setFromEmail] = useState('');
@@ -38,12 +49,15 @@ export const Settings: React.FC<SettingsProps> = ({ user, showToast }) => {
     try {
       const acc = await settingsApi.getEmailAccount();
       setAccount(acc);
-      if (acc) {
+      const urlHasTab = new URLSearchParams(window.location.search).has('settingsTab');
+      if (acc && !urlHasTab) {
         if (acc.provider === 'smtp') {
-          setActiveTab('smtp');
+          setActiveTab('smtp', false);
         } else {
-          setActiveTab('gmail');
+          setActiveTab('gmail', false);
         }
+      }
+      if (acc) {
         setFromEmail(acc.from_email || '');
         setFromName(acc.from_name || 'CertMailer Team');
         setReplyTo(acc.reply_to || '');
@@ -273,7 +287,7 @@ export const Settings: React.FC<SettingsProps> = ({ user, showToast }) => {
               </div>
 
               {isConnected && isGmailOAuth ? (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     onClick={() => setShowTestModal(true)}
                     className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow-sm flex items-center gap-1.5 transition-all"
@@ -305,7 +319,7 @@ export const Settings: React.FC<SettingsProps> = ({ user, showToast }) => {
 
                 <div>
                   <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Connected Google Account</div>
-                  <div className="text-sm font-mono font-bold text-slate-900 mt-1">
+                  <div className="text-sm font-mono font-bold text-slate-900 mt-1 break-all">
                     {isConnected && isGmailOAuth && account?.from_email ? (
                       <span className="text-emerald-600 flex items-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4" />
@@ -553,8 +567,8 @@ export const Settings: React.FC<SettingsProps> = ({ user, showToast }) => {
 
       {/* Test Email Modal */}
       {showTestModal && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl animate-slideUp relative">
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5 shadow-2xl animate-slideUp relative">
             <button
               onClick={() => setShowTestModal(false)}
               className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"

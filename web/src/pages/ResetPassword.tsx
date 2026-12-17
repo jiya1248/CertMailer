@@ -43,13 +43,13 @@ export const ResetPassword: React.FC<ResetPasswordProps> = ({ token, onSuccessTo
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-slate-50/70 relative overflow-hidden">
-      <div className="bg-white w-full max-w-md p-8 sm:p-10 rounded-2xl border border-slate-200/80 shadow-card-hover relative z-10 space-y-6">
+      <div className="bg-white w-full max-w-md p-5 xs:p-6 sm:p-10 rounded-2xl border border-slate-200/80 shadow-card-hover relative z-10 space-y-5 sm:space-y-6">
         <div className="text-center space-y-2.5">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white mx-auto flex items-center justify-center shadow-sm">
-            <Award className="w-7 h-7" />
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white mx-auto flex items-center justify-center shadow-sm">
+            <Award className="w-6 h-6 sm:w-7 sm:h-7" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Set New Password</h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Set New Password</h1>
             <p className="text-xs text-slate-500 mt-1">Choose a strong new password for your account</p>
           </div>
         </div>

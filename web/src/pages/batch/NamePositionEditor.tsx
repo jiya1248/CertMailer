@@ -94,8 +94,8 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
     [saveBoxToServer]
   );
 
-  // Mouse drag create / move / resize logic
-  const getCanvasCoords = (e: React.MouseEvent | MouseEvent) => {
+  // Unified mouse + touch pointer drag create / move / resize logic
+  const getCanvasCoords = (e: React.PointerEvent | PointerEvent) => {
     if (!canvasRef.current) return { x: 0, y: 0 };
     const rect = canvasRef.current.getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -103,9 +103,8 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
     return { x, y };
   };
 
-  const handleMouseDownCanvas = (e: React.MouseEvent) => {
+  const handlePointerDownCanvas = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).dataset.handle) {
-      // Clicked a handle
       isDraggingRef.current = true;
       dragModeRef.current = 'resize';
       activeHandleRef.current = (e.target as HTMLElement).dataset.handle || null;
@@ -114,14 +113,12 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
     }
 
     if ((e.target as HTMLElement).closest('.name-box-element')) {
-      // Clicked inside the box
       isDraggingRef.current = true;
       dragModeRef.current = 'move';
       dragStartRef.current = { ...getCanvasCoords(e), box };
       return;
     }
 
-    // Clicked empty canvas -> create box
     const coords = getCanvasCoords(e);
     isDraggingRef.current = true;
     dragModeRef.current = 'create';
@@ -137,7 +134,7 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
   };
 
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
+    const handlePointerMove = (e: PointerEvent) => {
       if (!isDraggingRef.current || !canvasRef.current) return;
       const coords = getCanvasCoords(e);
       const start = dragStartRef.current;
@@ -184,7 +181,7 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
       }
     };
 
-    const handleMouseUp = () => {
+    const handlePointerUp = () => {
       if (isDraggingRef.current && box) {
         saveBoxToServer(box);
       }
@@ -193,11 +190,13 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
       activeHandleRef.current = null;
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
     };
   }, [box, saveBoxToServer]);
 
@@ -306,7 +305,7 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Editor Canvas Area */}
         <div className="lg:col-span-2 clean-card p-4 sm:p-5 flex flex-col items-center">
-          <div className="w-full flex items-center justify-between mb-3 px-1 text-xs text-slate-500">
+          <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-3 px-1 text-xs text-slate-500">
             <span className="font-semibold text-slate-700">Interactive Template Canvas</span>
             {box && (
               <div className="flex items-center gap-3">
@@ -329,8 +328,8 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
 
           <div
             ref={canvasRef}
-            onMouseDown={handleMouseDownCanvas}
-            className="relative w-full max-w-2xl bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-md select-none cursor-crosshair"
+            onPointerDown={handlePointerDownCanvas}
+            className="relative w-full max-w-2xl bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-md select-none cursor-crosshair touch-none"
             style={{ aspectRatio: `${batch.template?.page_width_pt || 4} / ${batch.template?.page_height_pt || 3}` }}
           >
             {/* Background Template Rasterized PNG */}
@@ -394,7 +393,7 @@ export const NamePositionEditor: React.FC<NamePositionEditorProps> = ({
                     <div
                       key={h}
                       data-handle={h}
-                      className={`absolute w-3 h-3 bg-white border-2 border-brand-600 rounded-xs shadow-xs ${posClass}`}
+                      className={`touch-handle absolute w-3.5 h-3.5 sm:w-3 sm:h-3 bg-white border-2 border-brand-600 rounded-xs shadow-xs ${posClass}`}
                     />
                   );
                 })}

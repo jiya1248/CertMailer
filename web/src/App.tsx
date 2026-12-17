@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { authApi, batchApi } from './api';
+import { useMobileView, MobileViewQuery } from './hooks/useMobileView';
 import { ToastContainer, ToastMessage } from './components/Toast';
 import { StepperNav, StepInfo } from './components/StepperNav';
 import { Login } from './pages/Login';
@@ -32,9 +33,14 @@ import {
   Calendar,
   Mail,
   TrendingUp,
+  Smartphone,
+  Tablet,
+  Monitor,
 } from 'lucide-react';
 
 export function App() {
+  const { viewQuery, setViewQuery, activeViewport } = useMobileView();
+  const isForcedCompact = viewQuery === 'mobile-sm' || viewQuery === 'mobile' || viewQuery === 'phablet';
   const [user, setUser] = useState<any>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
 
@@ -120,18 +126,35 @@ export function App() {
     }
   }, [activeBatchId]);
 
-  // Synchronize state with URL query tags
+  // Synchronize state with URL query tags (preserving mobile view & sub-view query tags)
   useEffect(() => {
     if (!user) return;
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(window.location.search);
     params.set('tab', activeTab);
+    if (viewQuery !== 'auto') {
+      params.set('view', viewQuery);
+    } else {
+      params.delete('view');
+    }
     if (activeBatchId && activeTab === 'batch') {
       params.set('batchId', activeBatchId);
       params.set('step', String(currentStep));
+    } else {
+      params.delete('batchId');
+      params.delete('step');
+    }
+    if (activeTab !== 'settings') {
+      params.delete('settingsTab');
+    }
+    if (activeTab !== 'combined') {
+      params.delete('source');
+    }
+    if (activeTab !== 'mailer') {
+      params.delete('campaignId');
     }
     const newRelativePathQuery = window.location.pathname + '?' + params.toString();
     window.history.replaceState(null, '', newRelativePathQuery);
-  }, [activeTab, activeBatchId, currentStep, user]);
+  }, [activeTab, activeBatchId, currentStep, user, viewQuery]);
 
   const handleSelectBatch = (batchId: string) => {
     setActiveBatchId(batchId);
@@ -288,97 +311,139 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50/60 text-slate-900 flex flex-col font-sans">
+    <div className="min-h-screen bg-slate-100/70 text-slate-900 font-sans">
+      <div className="viewport-frame min-h-screen bg-slate-50/80 flex flex-col">
       {/* Top Navbar */}
-      <header className="h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-40 shadow-xs">
+      <header className="h-14 sm:h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-40 shadow-xs">
         {/* Brand Logo & Name */}
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white flex items-center justify-center font-bold shadow-xs">
-            <Award className="w-5 h-5" />
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
+            <Award className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h1 className="font-bold text-slate-900 text-base leading-none tracking-tight">CertMailer</h1>
-              <span className="text-[10px] font-semibold bg-brand-50 text-brand-700 border border-brand-200 px-1.5 py-0.2 rounded-md">
+              <h1 className="font-bold text-slate-900 text-sm sm:text-base leading-none tracking-tight truncate">CertMailer</h1>
+              <span className="hidden xs:inline-block text-[10px] font-semibold bg-brand-50 text-brand-700 border border-brand-200 px-1.5 py-0.2 rounded-md">
                 Workspace
               </span>
             </div>
             <span className="text-[11px] text-slate-400 font-medium hidden sm:inline-block">
-              Certificate Automation & Mailer
+              Certificate Automation &amp; Mailer
             </span>
           </div>
         </div>
 
-        {/* Global Navigation Tabs */}
-        <nav className="flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70">
+        {/* Global Navigation Tabs (Tablet & Desktop) */}
+        <nav className={`${isForcedCompact ? 'hidden' : 'hidden md:flex'} items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70`}>
           <button
             onClick={() => setActiveTab('combined')}
-            className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
               activeTab === 'combined'
                 ? 'bg-white text-brand-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
             <TrendingUp className="w-3.5 h-3.5 text-brand-600" />
-            <span>Combined Analytics</span>
+            <span className="hidden lg:inline">Combined Analytics</span>
+            <span className="lg:hidden">Analytics</span>
           </button>
           <button
             onClick={() => setActiveTab('dashboard')}
-            className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
               activeTab === 'dashboard'
                 ? 'bg-white text-brand-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
             <Award className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Certificates</span>
+            <span>Certificates</span>
           </button>
           <button
             onClick={() => setActiveTab('mailer')}
-            className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
               activeTab === 'mailer'
                 ? 'bg-white text-brand-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
             <Mail className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Mailer Automation</span>
+            <span className="hidden lg:inline">Mailer Automation</span>
+            <span className="lg:hidden">Mailer</span>
           </button>
           {activeBatchId && (
             <button
               onClick={() => setActiveTab('batch')}
-              className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
                 activeTab === 'batch'
                   ? 'bg-white text-brand-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
               }`}
             >
               <FolderKanban className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Batch Workflow</span>
+              <span className="hidden lg:inline">Batch Workflow</span>
+              <span className="lg:hidden">Batch</span>
             </button>
           )}
           <button
             onClick={() => setActiveTab('settings')}
-            className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
               activeTab === 'settings'
                 ? 'bg-white text-brand-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
           >
             <SettingsIcon className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Settings</span>
+            <span>Settings</span>
           </button>
         </nav>
 
-        {/* User Info & Logout */}
-        <div className="flex items-center gap-3">
+        {/* Viewport Query Tag Switcher & User Info */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {viewQuery !== 'auto' && (
+            <button
+              type="button"
+              onClick={() => setViewQuery('auto')}
+              className="px-2 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-[10px] font-bold flex items-center gap-1 transition-colors"
+              title="Reset ?view query tag to auto responsive"
+            >
+              <Smartphone className="w-3 h-3" />
+              <span>{viewQuery}</span>
+              <span className="text-brand-400">×</span>
+            </button>
+          )}
+
+          <div className="hidden xl:flex items-center gap-0.5 bg-slate-100/90 p-0.5 rounded-lg border border-slate-200/80" title="Switch ?view= mobile query tag">
+            {(
+              [
+                { id: 'auto', label: 'Auto', Icon: Monitor },
+                { id: 'mobile-sm', label: '360px', Icon: Smartphone },
+                { id: 'mobile', label: '414px', Icon: Smartphone },
+                { id: 'tablet', label: '768px', Icon: Tablet },
+              ] as { id: MobileViewQuery; label: string; Icon: any }[]
+            ).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setViewQuery(id)}
+                className={`px-1.5 py-1 rounded-md text-[10px] font-semibold flex items-center gap-1 transition-all ${
+                  viewQuery === id
+                    ? 'bg-white text-brand-700 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Icon className="w-3 h-3" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-full bg-brand-50 border border-brand-200 text-brand-700 font-bold text-xs flex items-center justify-center">
+            <div className="w-7 h-7 rounded-full bg-brand-50 border border-brand-200 text-brand-700 font-bold text-xs flex items-center justify-center shrink-0">
               {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
             </div>
-            <div className="hidden md:flex flex-col leading-tight">
-              <span className="text-xs font-semibold text-slate-800">{user.name}</span>
-              <span className="text-[10px] text-slate-400">{user.email}</span>
+            <div className={`${isForcedCompact ? 'hidden' : 'hidden md:flex'} flex-col leading-tight`}>
+              <span className="text-xs font-semibold text-slate-800 max-w-[120px] truncate">{user.name}</span>
+              <span className="text-[10px] text-slate-400 max-w-[120px] truncate">{user.email}</span>
             </div>
           </div>
           <button
@@ -392,7 +457,7 @@ export function App() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 pb-16">
+      <main className={`flex-1 ${isForcedCompact ? 'pb-24' : 'pb-24 md:pb-16'} mobile-safe-main`}>
         {activeTab === 'combined' && (
           <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
             <CombinedDashboard
@@ -539,7 +604,64 @@ export function App() {
         )}
       </main>
 
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile Navigation"
+        className={`${
+          isForcedCompact ? 'flex' : 'flex md:hidden'
+        } fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-1 pt-1.5 mobile-bottom-nav items-center justify-around shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)]`}
+      >
+        <button
+          onClick={() => setActiveTab('combined')}
+          className={`flex-1 py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+            activeTab === 'combined' ? 'text-brand-700 bg-brand-50/80' : 'text-slate-500'
+          }`}
+        >
+          <TrendingUp className="w-4 h-4" />
+          <span>Analytics</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('dashboard')}
+          className={`flex-1 py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+            activeTab === 'dashboard' ? 'text-brand-700 bg-brand-50/80' : 'text-slate-500'
+          }`}
+        >
+          <Award className="w-4 h-4" />
+          <span>Certs</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('mailer')}
+          className={`flex-1 py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+            activeTab === 'mailer' ? 'text-brand-700 bg-brand-50/80' : 'text-slate-500'
+          }`}
+        >
+          <Mail className="w-4 h-4" />
+          <span>Mailer</span>
+        </button>
+        {activeBatchId && (
+          <button
+            onClick={() => setActiveTab('batch')}
+            className={`flex-1 py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+              activeTab === 'batch' ? 'text-brand-700 bg-brand-50/80' : 'text-slate-500'
+            }`}
+          >
+            <FolderKanban className="w-4 h-4" />
+            <span>Batch</span>
+          </button>
+        )}
+        <button
+          onClick={() => setActiveTab('settings')}
+          className={`flex-1 py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+            activeTab === 'settings' ? 'text-brand-700 bg-brand-50/80' : 'text-slate-500'
+          }`}
+        >
+          <SettingsIcon className="w-4 h-4" />
+          <span>Settings</span>
+        </button>
+      </nav>
+
       <ToastContainer toasts={toasts} onDismiss={handleDismissToast} />
+      </div>
     </div>
   );
 }

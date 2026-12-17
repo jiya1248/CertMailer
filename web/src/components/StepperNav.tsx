@@ -24,8 +24,8 @@ export const StepperNav: React.FC<StepperNavProps> = ({ steps, currentStep, onSe
   const nextStep = steps.find((s) => s.number === currentStep + 1 && s.unlocked);
 
   return (
-    <div className="w-full bg-white border-b border-slate-200/80 sticky top-16 z-30 shadow-2xs overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5">
+    <div className="w-full bg-white border-b border-slate-200/80 sticky top-14 sm:top-16 z-30 shadow-2xs overflow-hidden">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-2.5">
         {/* Top Line: Active Step Info & Quick Navigation */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">

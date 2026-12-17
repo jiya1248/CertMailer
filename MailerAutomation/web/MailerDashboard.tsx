@@ -96,7 +96,22 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userNa
 
   const safeCampaigns = Array.isArray(campaigns) ? campaigns.filter((c) => Boolean(c && typeof c === 'object')) : [];
 
-  const [activeCampaignId, setActiveCampaignId] = useState<string | null>(null);
+  const [activeCampaignId, setActiveCampaignId] = useState<string | null>(() => {
+    return new URLSearchParams(window.location.search).get('campaignId') || null;
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'mailer') {
+      if (activeCampaignId) {
+        params.set('campaignId', activeCampaignId);
+      } else {
+        params.delete('campaignId');
+      }
+      const qs = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
+    }
+  }, [activeCampaignId]);
 
   // New Campaign Form
   const [newCampaignName, setNewCampaignName] = useState('');
@@ -157,10 +172,15 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userNa
     fetchEmailAccount();
   }, []);
 
+  const prevUserIdRef = useRef(userId);
+
   // Sync campaigns with backend server store & per-user localStorage
   useEffect(() => {
     setCampaigns([]);
-    setActiveCampaignId(null);
+    if (prevUserIdRef.current !== userId) {
+      setActiveCampaignId(null);
+      prevUserIdRef.current = userId;
+    }
     fetch('/api/mailer/campaigns', { credentials: 'include' })
       .then((res) => res.json())
       .then((data) => {
@@ -703,18 +723,18 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userNa
     return (
       <div className="space-y-6 sm:space-y-8 animate-fadeIn max-w-7xl mx-auto pb-16">
         {/* Campaign Workspace Header / Breadcrumb */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-center gap-3">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               onClick={() => setActiveCampaignId(null)}
-              className="p-2 rounded-xl border border-slate-200/80 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+              className="p-2 rounded-xl border border-slate-200/80 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors flex items-center gap-1.5 text-xs font-semibold self-start sm:self-auto shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Back to Mailer Dashboard</span>
             </button>
-            <div className="h-6 w-px bg-slate-200" />
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="hidden sm:block h-6 w-px bg-slate-200 shrink-0" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-bold text-slate-900">{activeCampaign.name}</h2>
                 <span
                   className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
@@ -737,12 +757,12 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userNa
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => setActiveCampaignId(null)}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
             >
-              Save & Exit to Dashboard
+              Save &amp; Exit to Dashboard
             </button>
           </div>
         </div>
@@ -1045,7 +1065,7 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userNa
       {renderConnectorBanner()}
 
       {/* 1. Metrics Row (Same layout as Certificate Mailer) */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mobile-metric-grid">
         {/* Total Recipients */}
         <div className="clean-card p-4 sm:p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between">
@@ -1111,7 +1131,7 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userNa
         </div>
 
         {/* Failures */}
-        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between col-span-2 sm:col-span-1">
+        <div className="clean-card p-4 sm:p-5 flex flex-col justify-between col-span-2 lg:col-span-1 mobile-metric-span-2 mobile-metric-span-reset">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Failures</span>
             <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100">
@@ -1192,9 +1212,9 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userNa
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex flex-col xs:flex-row xs:flex-wrap items-stretch xs:items-center gap-2 w-full sm:w-auto">
             {/* Search Input */}
-            <div className="relative">
+            <div className="relative flex-1 sm:flex-initial">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -1204,7 +1224,7 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userNa
                   setSearchQuery(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-44 sm:w-56"
+                className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-full sm:w-56"
               />
             </div>
 
@@ -1215,7 +1235,7 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userNa
                 setStatusFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-medium bg-slate-50/50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-medium bg-slate-50/50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500 w-full xs:w-auto"
             >
               <option value="ALL">All Statuses</option>
               <option value="DRAFT">Draft</option>
@@ -1237,7 +1257,7 @@ export const MailerDashboard: React.FC<MailerDashboardProps> = ({ userId, userNa
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs responsive-table">
               <thead className="bg-slate-50/80 text-slate-600 font-semibold border-b border-slate-200/80">
                 <tr>
                   <th className="px-5 py-3.5 uppercase tracking-wider text-[11px]">Campaign Name</th>
